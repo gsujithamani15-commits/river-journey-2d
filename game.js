@@ -1,8 +1,8 @@
-// River Journey — Phase 1: Game Setup and Canvas
+// River Journey — Phase 2: Game Background
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
-const BANK_WIDTH = 130;
+const BANK_WIDTH = 138;
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -15,6 +15,7 @@ const fpsReadout = document.getElementById("fps-readout");
 
 const state = {
   mode: "title", // "title" | "playing" | "paused"
+  time: 0,
   distance: 0,
   scrollOffset: 0,
   riverSpeed: 120,
@@ -30,7 +31,11 @@ const state = {
     tilt: 0,
   },
   ripples: [],
+  sparkles: [],
+  lilyPads: [],
   trees: [],
+  rocks: [],
+  flowers: [],
 };
 
 const input = {
@@ -40,28 +45,97 @@ const input = {
   right: false,
 };
 
+function getRiverOffset(y) {
+  const wave = Math.sin((y - state.scrollOffset) * 0.008) * 26;
+  const subWave = Math.sin((y - state.scrollOffset) * 0.019 + 1.4) * 10;
+  return wave + subWave;
+}
+
+function getLeftBankX(y) {
+  return BANK_WIDTH + getRiverOffset(y);
+}
+
+function getRightBankX(y) {
+  return BASE_WIDTH - BANK_WIDTH + getRiverOffset(y);
+}
+
 function initWorld() {
   state.ripples = [];
-  for (let i = 0; i < 28; i += 1) {
+  for (let i = 0; i < 34; i += 1) {
+    const y = Math.random() * BASE_HEIGHT;
+    const leftX = getLeftBankX(y) + 22;
+    const rightX = getRightBankX(y) - 22;
     state.ripples.push({
-      x: BANK_WIDTH + 20 + Math.random() * (BASE_WIDTH - BANK_WIDTH * 2 - 40),
-      y: Math.random() * BASE_HEIGHT,
-      length: 24 + Math.random() * 44,
-      speedFactor: 0.75 + Math.random() * 0.6,
+      x: leftX + Math.random() * (rightX - leftX),
+      y,
+      length: 26 + Math.random() * 52,
+      speedFactor: 0.75 + Math.random() * 0.65,
       alpha: 0.14 + Math.random() * 0.24,
+      width: 1.5 + Math.random() * 1.8,
+    });
+  }
+
+  state.sparkles = [];
+  for (let i = 0; i < 24; i += 1) {
+    state.sparkles.push({
+      u: 0.12 + Math.random() * 0.76,
+      y: Math.random() * BASE_HEIGHT,
+      size: 2 + Math.random() * 3,
+      phase: Math.random() * Math.PI * 2,
+      speedFactor: 0.65 + Math.random() * 0.5,
+    });
+  }
+
+  state.lilyPads = [];
+  for (let i = 0; i < 12; i += 1) {
+    const onLeft = i % 2 === 0;
+    state.lilyPads.push({
+      onLeft,
+      bankDist: 18 + Math.random() * 44,
+      y: Math.random() * BASE_HEIGHT,
+      radius: 8 + Math.random() * 7,
+      angle: Math.random() * Math.PI * 2,
+      hasFlower: Math.random() > 0.55,
     });
   }
 
   state.trees = [];
-  for (let i = 0; i < 18; i += 1) {
+  for (let i = 0; i < 26; i += 1) {
     const onLeft = i % 2 === 0;
     state.trees.push({
-      x: onLeft
-        ? 22 + Math.random() * (BANK_WIDTH - 52)
-        : BASE_WIDTH - BANK_WIDTH + 30 + Math.random() * (BANK_WIDTH - 52),
+      onLeft,
+      bankDist: 28 + Math.random() * 98,
       y: Math.random() * BASE_HEIGHT,
-      radius: 16 + Math.random() * 14,
+      radius: 17 + Math.random() * 15,
+      kind: Math.random() > 0.4 ? "round" : "pine",
       shade: Math.random(),
+    });
+  }
+
+  state.rocks = [];
+  for (let i = 0; i < 18; i += 1) {
+    const onLeft = i % 2 === 0;
+    state.rocks.push({
+      onLeft,
+      bankDist: 4 + Math.random() * 30,
+      y: Math.random() * BASE_HEIGHT,
+      rx: 6 + Math.random() * 9,
+      ry: 5 + Math.random() * 6,
+      angle: Math.random() * Math.PI,
+      tone: Math.random(),
+    });
+  }
+
+  state.flowers = [];
+  const flowerColors = ["#ffd166", "#ff8fab", "#f7f3e3", "#c8b6ff"];
+  for (let i = 0; i < 32; i += 1) {
+    const onLeft = i % 2 === 0;
+    state.flowers.push({
+      onLeft,
+      bankDist: 24 + Math.random() * 88,
+      y: Math.random() * BASE_HEIGHT,
+      size: 2.5 + Math.random() * 2,
+      color: flowerColors[i % flowerColors.length],
     });
   }
 }
@@ -138,7 +212,8 @@ function update(dt) {
   const isPlaying = state.mode === "playing";
   const currentSpeed = isPlaying ? state.riverSpeed : state.riverSpeed * 0.45;
 
-  state.scrollOffset = (state.scrollOffset + currentSpeed * dt) % BASE_HEIGHT;
+  state.time += dt;
+  state.scrollOffset += currentSpeed * dt;
 
   if (isPlaying) {
     state.distance += (currentSpeed * dt) / 10;
@@ -150,17 +225,19 @@ function update(dt) {
     state.boat.x += moveX * state.boat.speed * dt;
     state.boat.y += moveY * state.boat.speed * 0.85 * dt;
 
-    const minX = BANK_WIDTH + state.boat.width * 0.65;
-    const maxX = BASE_WIDTH - BANK_WIDTH - state.boat.width * 0.65;
     const minY = 70;
     const maxY = BASE_HEIGHT - 60;
-
-    state.boat.x = Math.max(minX, Math.min(maxX, state.boat.x));
     state.boat.y = Math.max(minY, Math.min(maxY, state.boat.y));
+
+    const minX = getLeftBankX(state.boat.y) + state.boat.width * 0.72;
+    const maxX = getRightBankX(state.boat.y) - state.boat.width * 0.72;
+    state.boat.x = Math.max(minX, Math.min(maxX, state.boat.x));
 
     const targetTilt = moveX * 0.16;
     state.boat.tilt += (targetTilt - state.boat.tilt) * Math.min(1, dt * 10);
   } else {
+    const targetX = (getLeftBankX(state.boat.y) + getRightBankX(state.boat.y)) / 2;
+    state.boat.x += (targetX - state.boat.x) * Math.min(1, dt * 4);
     state.boat.tilt += (0 - state.boat.tilt) * Math.min(1, dt * 6);
   }
 
@@ -168,77 +245,276 @@ function update(dt) {
     ripple.y += currentSpeed * ripple.speedFactor * dt;
     if (ripple.y > BASE_HEIGHT + ripple.length) {
       ripple.y = -ripple.length;
-      ripple.x = BANK_WIDTH + 20 + Math.random() * (BASE_WIDTH - BANK_WIDTH * 2 - 40);
+      const leftX = getLeftBankX(0) + 24;
+      const rightX = getRightBankX(0) - 24;
+      ripple.x = leftX + Math.random() * (rightX - leftX);
+    }
+  }
+
+  for (const sparkle of state.sparkles) {
+    sparkle.y += currentSpeed * sparkle.speedFactor * dt;
+    if (sparkle.y > BASE_HEIGHT + 10) {
+      sparkle.y = -10;
+      sparkle.u = 0.12 + Math.random() * 0.76;
+    }
+  }
+
+  for (const pad of state.lilyPads) {
+    pad.y += currentSpeed * 0.88 * dt;
+    if (pad.y > BASE_HEIGHT + 24) {
+      pad.y = -24;
+      pad.bankDist = 18 + Math.random() * 44;
     }
   }
 
   for (const tree of state.trees) {
     tree.y += currentSpeed * dt;
-    if (tree.y > BASE_HEIGHT + tree.radius + 10) {
-      tree.y = -tree.radius - 10;
+    if (tree.y > BASE_HEIGHT + tree.radius + 16) {
+      tree.y = -tree.radius - 16;
+    }
+  }
+
+  for (const rock of state.rocks) {
+    rock.y += currentSpeed * dt;
+    if (rock.y > BASE_HEIGHT + 20) {
+      rock.y = -20;
+    }
+  }
+
+  for (const flower of state.flowers) {
+    flower.y += currentSpeed * dt;
+    if (flower.y > BASE_HEIGHT + 12) {
+      flower.y = -12;
     }
   }
 }
 
 function renderWater() {
-  const waterGrad = ctx.createLinearGradient(BANK_WIDTH, 0, BASE_WIDTH - BANK_WIDTH, 0);
-  waterGrad.addColorStop(0, "#104c5c");
-  waterGrad.addColorStop(0.2, "#197285");
-  waterGrad.addColorStop(0.5, "#238da1");
-  waterGrad.addColorStop(0.8, "#197285");
-  waterGrad.addColorStop(1, "#104c5c");
+  // Base deep blue river gradient
+  const waterGrad = ctx.createLinearGradient(0, 0, BASE_WIDTH, 0);
+  waterGrad.addColorStop(0, "#0b4254");
+  waterGrad.addColorStop(0.28, "#146e87");
+  waterGrad.addColorStop(0.5, "#1f8fae");
+  waterGrad.addColorStop(0.72, "#146e87");
+  waterGrad.addColorStop(1, "#0b4254");
 
   ctx.fillStyle = waterGrad;
-  ctx.fillRect(BANK_WIDTH, 0, BASE_WIDTH - BANK_WIDTH * 2, BASE_HEIGHT);
+  ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
 
-  ctx.lineWidth = 2;
+  // Flowing current ribbons following the river curve
+  ctx.save();
+  ctx.lineCap = "round";
+  const ribbons = [0.22, 0.38, 0.54, 0.7, 0.82];
+  for (let i = 0; i < ribbons.length; i += 1) {
+    const t = ribbons[i];
+    ctx.strokeStyle = i % 2 === 0 ? "rgba(130, 224, 240, 0.14)" : "rgba(18, 92, 114, 0.2)";
+    ctx.lineWidth = 10 + (i % 2) * 8;
+    ctx.beginPath();
+    for (let y = -10; y <= BASE_HEIGHT + 10; y += 18) {
+      const leftX = getLeftBankX(y);
+      const rightX = getRightBankX(y);
+      const x = leftX + (rightX - leftX) * t + Math.sin((y - state.scrollOffset) * 0.012 + i) * 6;
+      if (y === -10) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Animated water ripples
   ctx.lineCap = "round";
   for (const ripple of state.ripples) {
-    ctx.strokeStyle = `rgba(210, 248, 250, ${ripple.alpha})`;
+    ctx.strokeStyle = `rgba(215, 248, 255, ${ripple.alpha})`;
+    ctx.lineWidth = ripple.width;
     ctx.beginPath();
     ctx.moveTo(ripple.x, ripple.y);
-    ctx.lineTo(ripple.x, ripple.y + ripple.length);
+    ctx.quadraticCurveTo(
+      ripple.x + Math.sin(state.time * 2 + ripple.y * 0.04) * 3,
+      ripple.y + ripple.length * 0.5,
+      ripple.x,
+      ripple.y + ripple.length
+    );
     ctx.stroke();
+  }
+
+  // Sunlight sparkles on water
+  for (const s of state.sparkles) {
+    const leftX = getLeftBankX(s.y);
+    const rightX = getRightBankX(s.y);
+    const x = leftX + (rightX - leftX) * s.u;
+    const pulse = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(state.time * 4 + s.phase));
+    ctx.fillStyle = `rgba(255, 252, 232, ${0.42 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(x, s.y, s.size * (0.7 + pulse * 0.4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Floating lily pads near the riverbanks
+  for (const pad of state.lilyPads) {
+    const x = pad.onLeft
+      ? getLeftBankX(pad.y) + pad.bankDist
+      : getRightBankX(pad.y) - pad.bankDist;
+    ctx.save();
+    ctx.translate(x, pad.y);
+    ctx.rotate(pad.angle + Math.sin(state.time + pad.y * 0.02) * 0.08);
+    ctx.fillStyle = "#2f8f5b";
+    ctx.beginPath();
+    ctx.arc(0, 0, pad.radius, 0.3, Math.PI * 2 - 0.3);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fill();
+    if (pad.hasFlower) {
+      ctx.fillStyle = "#ffd6e0";
+      ctx.beginPath();
+      ctx.arc(-pad.radius * 0.2, 0, pad.radius * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(-pad.radius * 0.2, 0, pad.radius * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
+function traceLeftBankPath(offsetX) {
+  ctx.beginPath();
+  ctx.moveTo(0, -10);
+  for (let y = -10; y <= BASE_HEIGHT + 16; y += 16) {
+    ctx.lineTo(getLeftBankX(y) + offsetX, y);
+  }
+  ctx.lineTo(0, BASE_HEIGHT + 16);
+  ctx.closePath();
+}
+
+function traceRightBankPath(offsetX) {
+  ctx.beginPath();
+  ctx.moveTo(BASE_WIDTH, -10);
+  for (let y = -10; y <= BASE_HEIGHT + 16; y += 16) {
+    ctx.lineTo(getRightBankX(y) + offsetX, y);
+  }
+  ctx.lineTo(BASE_WIDTH, BASE_HEIGHT + 16);
+  ctx.closePath();
+}
+
 function renderBanks() {
-  // Left & right grass banks
-  const bankGradLeft = ctx.createLinearGradient(0, 0, BANK_WIDTH, 0);
-  bankGradLeft.addColorStop(0, "#1c3b2c");
-  bankGradLeft.addColorStop(0.85, "#2d5c40");
-  bankGradLeft.addColorStop(1, "#b89f6d");
-  ctx.fillStyle = bankGradLeft;
-  ctx.fillRect(0, 0, BANK_WIDTH, BASE_HEIGHT);
+  // Subtle water foam along shoreline
+  ctx.strokeStyle = "rgba(225, 250, 255, 0.38)";
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  for (let y = -10; y <= BASE_HEIGHT + 16; y += 16) {
+    const x = getLeftBankX(y) + 2;
+    if (y === -10) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
 
-  const bankGradRight = ctx.createLinearGradient(BASE_WIDTH - BANK_WIDTH, 0, BASE_WIDTH, 0);
-  bankGradRight.addColorStop(0, "#b89f6d");
-  bankGradRight.addColorStop(0.15, "#2d5c40");
-  bankGradRight.addColorStop(1, "#1c3b2c");
-  ctx.fillStyle = bankGradRight;
-  ctx.fillRect(BASE_WIDTH - BANK_WIDTH, 0, BANK_WIDTH, BASE_HEIGHT);
+  ctx.beginPath();
+  for (let y = -10; y <= BASE_HEIGHT + 16; y += 16) {
+    const x = getRightBankX(y) - 2;
+    if (y === -10) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
 
-  // Subtle shoreline foam
-  ctx.fillStyle = "rgba(225, 250, 250, 0.25)";
-  ctx.fillRect(BANK_WIDTH, 0, 5, BASE_HEIGHT);
-  ctx.fillRect(BASE_WIDTH - BANK_WIDTH - 5, 0, 5, BASE_HEIGHT);
+  // Sandy shoreline layer
+  ctx.fillStyle = "#c9b07a";
+  traceLeftBankPath(0);
+  ctx.fill();
+  traceRightBankPath(0);
+  ctx.fill();
 
-  // Trees along both banks
+  // Lush green meadow banks
+  const leftGrass = ctx.createLinearGradient(0, 0, BANK_WIDTH + 30, 0);
+  leftGrass.addColorStop(0, "#1c4028");
+  leftGrass.addColorStop(0.6, "#2c6139");
+  leftGrass.addColorStop(1, "#4c8c4a");
+  ctx.fillStyle = leftGrass;
+  traceLeftBankPath(-14);
+  ctx.fill();
+
+  const rightGrass = ctx.createLinearGradient(BASE_WIDTH - BANK_WIDTH - 30, 0, BASE_WIDTH, 0);
+  rightGrass.addColorStop(0, "#4c8c4a");
+  rightGrass.addColorStop(0.4, "#2c6139");
+  rightGrass.addColorStop(1, "#1c4028");
+  ctx.fillStyle = rightGrass;
+  traceRightBankPath(14);
+  ctx.fill();
+
+  // Smooth river rocks along banks
+  for (const rock of state.rocks) {
+    const x = rock.onLeft
+      ? getLeftBankX(rock.y) - rock.bankDist
+      : getRightBankX(rock.y) + rock.bankDist;
+    ctx.save();
+    ctx.translate(x, rock.y);
+    ctx.rotate(rock.angle);
+    ctx.fillStyle = rock.tone > 0.5 ? "#7a8580" : "#626d68";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rock.rx, rock.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(-rock.rx * 0.25, -rock.ry * 0.25, rock.rx * 0.45, rock.ry * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Wildflowers scattered on the grass
+  for (const flower of state.flowers) {
+    const x = flower.onLeft
+      ? getLeftBankX(flower.y) - flower.bankDist
+      : getRightBankX(flower.y) + flower.bankDist;
+    ctx.fillStyle = flower.color;
+    ctx.beginPath();
+    ctx.arc(x, flower.y, flower.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Trees (oak/round & pine) with layered foliage and shadows
   for (const tree of state.trees) {
-    ctx.fillStyle = "rgba(8, 20, 14, 0.35)";
+    const x = tree.onLeft
+      ? getLeftBankX(tree.y) - tree.bankDist
+      : getRightBankX(tree.y) + tree.bankDist;
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(10, 24, 15, 0.34)";
     ctx.beginPath();
-    ctx.arc(tree.x + 5, tree.y + 6, tree.radius, 0, Math.PI * 2);
+    ctx.arc(x + 6, tree.y + 7, tree.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = tree.shade > 0.5 ? "#2e6f4a" : "#255d3d";
-    ctx.beginPath();
-    ctx.arc(tree.x, tree.y, tree.radius, 0, Math.PI * 2);
-    ctx.fill();
+    if (tree.kind === "pine") {
+      ctx.fillStyle = "#1d4f32";
+      ctx.beginPath();
+      ctx.arc(x, tree.y, tree.radius, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = "rgba(140, 210, 150, 0.2)";
-    ctx.beginPath();
-    ctx.arc(tree.x - tree.radius * 0.25, tree.y - tree.radius * 0.25, tree.radius * 0.45, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = "#2b7045";
+      ctx.beginPath();
+      ctx.arc(x - 1, tree.y - 1, tree.radius * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#489960";
+      ctx.beginPath();
+      ctx.arc(x - 2, tree.y - 2, tree.radius * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = tree.shade > 0.5 ? "#2d6e3f" : "#245c36";
+      ctx.beginPath();
+      ctx.arc(x, tree.y, tree.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(148, 219, 134, 0.24)";
+      ctx.beginPath();
+      ctx.arc(
+        x - tree.radius * 0.26,
+        tree.y - tree.radius * 0.26,
+        tree.radius * 0.48,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
   }
 }
 
