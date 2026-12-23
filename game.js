@@ -1,4 +1,4 @@
-// River Journey — Phase 2: Game Background
+// River Journey — Phase 3: Boat Design
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -520,47 +520,149 @@ function renderBanks() {
 
 function renderBoat() {
   const { x, y, width, height, tilt } = state.boat;
+  const hw = width / 2;
+  const hh = height / 2;
+  const oarSwing = state.mode === "playing" ? Math.sin(state.time * 7) * 0.28 : Math.sin(state.time * 2) * 0.08;
+  const flagWave = Math.sin(state.time * 8) * 3;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
 
-  // Wake
-  ctx.strokeStyle = "rgba(225, 250, 255, 0.35)";
-  ctx.lineWidth = 3;
+  // Twin animated stern wake ribbons
+  ctx.strokeStyle = "rgba(225, 250, 255, 0.42)";
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(-width * 0.35, height * 0.35);
-  ctx.lineTo(-width * 0.85, height * 0.95);
-  ctx.moveTo(width * 0.35, height * 0.35);
-  ctx.lineTo(width * 0.85, height * 0.95);
+  ctx.moveTo(-hw * 0.55, hh * 0.55);
+  ctx.quadraticCurveTo(-hw * 1.15, hh * 1.1, -hw * 1.55, hh * 1.55);
+  ctx.moveTo(hw * 0.55, hh * 0.55);
+  ctx.quadraticCurveTo(hw * 1.15, hh * 1.1, hw * 1.55, hh * 1.55);
   ctx.stroke();
 
-  // Hull shadow
-  ctx.fillStyle = "rgba(6, 24, 30, 0.38)";
+  // Bow foam V-ripple (highlights forward direction)
+  ctx.strokeStyle = "rgba(240, 253, 255, 0.58)";
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.ellipse(4, 6, width * 0.52, height * 0.48, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(-hw * 0.85, -hh * 0.3);
+  ctx.quadraticCurveTo(-hw * 0.45, -hh * 0.9, 0, -hh * 1.08);
+  ctx.quadraticCurveTo(hw * 0.45, -hh * 0.9, hw * 0.85, -hh * 0.3);
+  ctx.stroke();
 
-  // Boat hull
-  ctx.fillStyle = "#b5693d";
+  // Soft water shadow under the hull
+  ctx.fillStyle = "rgba(6, 28, 36, 0.38)";
   ctx.beginPath();
-  ctx.moveTo(0, -height / 2);
-  ctx.quadraticCurveTo(width / 2, -height * 0.12, width * 0.42, height * 0.42);
-  ctx.quadraticCurveTo(0, height * 0.54, -width * 0.42, height * 0.42);
-  ctx.quadraticCurveTo(-width / 2, -height * 0.12, 0, -height / 2);
+  ctx.moveTo(4, -hh + 6);
+  ctx.quadraticCurveTo(hw + 6, -hh * 0.15 + 6, hw * 0.86 + 4, hh * 0.82 + 6);
+  ctx.quadraticCurveTo(4, hh + 8, -hw * 0.86 + 4, hh * 0.82 + 6);
+  ctx.quadraticCurveTo(-hw + 2, -hh * 0.15 + 6, 4, -hh + 6);
   ctx.closePath();
   ctx.fill();
 
-  // Inner deck
-  ctx.fillStyle = "#d9a06b";
+  // Wooden oars on both sides
+  const drawOar = (side) => {
+    ctx.save();
+    ctx.translate(side * hw * 0.72, -2);
+    ctx.rotate(side * (0.28 + oarSwing));
+    ctx.strokeStyle = "#5c341a";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(side * 22, 6);
+    ctx.stroke();
+    ctx.fillStyle = "#c98b52";
+    ctx.beginPath();
+    ctx.ellipse(side * 24, 6.5, 6, 2.8, side * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawOar(-1);
+  drawOar(1);
+
+  // Outer hull (pointed bow, rounded stern)
+  const hullGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+  hullGrad.addColorStop(0, "#8f4924");
+  hullGrad.addColorStop(0.5, "#c46d3a");
+  hullGrad.addColorStop(1, "#8f4924");
+  ctx.fillStyle = hullGrad;
   ctx.beginPath();
-  ctx.ellipse(0, 2, width * 0.28, height * 0.32, 0, 0, Math.PI * 2);
+  ctx.moveTo(0, -hh);
+  ctx.quadraticCurveTo(hw * 1.15, -hh * 0.2, hw * 0.84, hh * 0.8);
+  ctx.quadraticCurveTo(0, hh * 1.05, -hw * 0.84, hh * 0.8);
+  ctx.quadraticCurveTo(-hw * 1.15, -hh * 0.2, 0, -hh);
+  ctx.closePath();
   ctx.fill();
 
-  // Bench slats
-  ctx.fillStyle = "#7a4424";
-  ctx.fillRect(-width * 0.26, -6, width * 0.52, 5);
-  ctx.fillRect(-width * 0.24, 10, width * 0.48, 5);
+  // Crisp cream gunwale trim
+  ctx.strokeStyle = "#f2dfc4";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Inner wooden deck
+  ctx.fillStyle = "#dfa76e";
+  ctx.beginPath();
+  ctx.moveTo(0, -hh * 0.78);
+  ctx.quadraticCurveTo(hw * 0.82, -hh * 0.12, hw * 0.6, hh * 0.68);
+  ctx.quadraticCurveTo(0, hh * 0.85, -hw * 0.6, hh * 0.68);
+  ctx.quadraticCurveTo(-hw * 0.82, -hh * 0.12, 0, -hh * 0.78);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle plank lines
+  ctx.strokeStyle = "rgba(112, 62, 28, 0.28)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, -hh * 0.74);
+  ctx.lineTo(0, hh * 0.78);
+  ctx.moveTo(-hw * 0.3, -hh * 0.42);
+  ctx.lineTo(-hw * 0.3, hh * 0.7);
+  ctx.moveTo(hw * 0.3, -hh * 0.42);
+  ctx.lineTo(hw * 0.3, hh * 0.7);
+  ctx.stroke();
+
+  // Cross bench seats
+  ctx.fillStyle = "#7a411f";
+  ctx.fillRect(-hw * 0.56, -8, hw * 1.12, 5.5);
+  ctx.fillRect(-hw * 0.54, 11, hw * 1.08, 5.5);
+
+  // Small forward direction chevron on the bow
+  ctx.fillStyle = "#f4b961";
+  ctx.beginPath();
+  ctx.moveTo(0, -hh * 0.78);
+  ctx.lineTo(5.5, -hh * 0.48);
+  ctx.lineTo(-5.5, -hh * 0.48);
+  ctx.closePath();
+  ctx.fill();
+
+  // Adventurer seated in the middle with sun hat facing forward
+  ctx.fillStyle = "#2d7d8f";
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 6.5, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#e8c488";
+  ctx.beginPath();
+  ctx.arc(0, 2, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#c79a56";
+  ctx.beginPath();
+  ctx.arc(0, 2, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Fluttering red pennant at the stern
+  ctx.strokeStyle = "#4d2b16";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, hh * 0.65);
+  ctx.lineTo(0, hh * 0.36);
+  ctx.stroke();
+
+  ctx.fillStyle = "#e05a47";
+  ctx.beginPath();
+  ctx.moveTo(0, hh * 0.36);
+  ctx.lineTo(10, hh * 0.44 + flagWave * 0.5);
+  ctx.lineTo(0, hh * 0.52);
+  ctx.closePath();
+  ctx.fill();
 
   ctx.restore();
 }
