@@ -1,4 +1,4 @@
-// River Journey — Phase 4: Player Controls
+// River Journey — Phase 5: River Boundaries
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -39,6 +39,7 @@ const state = {
   trees: [],
   rocks: [],
   flowers: [],
+  bankBump: null,
 };
 
 const input = {
@@ -217,6 +218,42 @@ function handleInput() {
   window.addEventListener("resize", resizeCanvas);
 }
 
+function enforceRiverBoundaries() {
+  const boat = state.boat;
+  const minY = 70;
+  const maxY = BASE_HEIGHT - 60;
+
+  if (boat.y < minY) {
+    boat.y = minY;
+    boat.vy = Math.max(0, boat.vy);
+  } else if (boat.y > maxY) {
+    boat.y = maxY;
+    boat.vy = Math.min(0, boat.vy);
+  }
+
+  // Sample the curving banks at the bow, center, and stern of the boat
+  const halfH = boat.height * 0.42;
+  const sampleYs = [boat.y - halfH, boat.y, boat.y + halfH];
+  const clearance = boat.width * 0.78;
+
+  const leftLimit = Math.max(...sampleYs.map(getLeftBankX)) + clearance;
+  const rightLimit = Math.min(...sampleYs.map(getRightBankX)) - clearance;
+
+  if (boat.x < leftLimit) {
+    boat.x = leftLimit;
+    if (boat.vx < -40) {
+      state.bankBump = { x: leftLimit - clearance * 0.65, y: boat.y, life: 0.28, maxLife: 0.28 };
+    }
+    boat.vx = Math.max(0, boat.vx * -0.2);
+  } else if (boat.x > rightLimit) {
+    boat.x = rightLimit;
+    if (boat.vx > 40) {
+      state.bankBump = { x: rightLimit + clearance * 0.65, y: boat.y, life: 0.28, maxLife: 0.28 };
+    }
+    boat.vx = Math.min(0, boat.vx * -0.2);
+  }
+}
+
 function update(dt) {
   if (state.mode === "paused") return;
 
@@ -225,6 +262,12 @@ function update(dt) {
 
   state.time += dt;
   state.scrollOffset += currentSpeed * dt;
+
+  if (state.bankBump) {
+    state.bankBump.life -= dt;
+    state.bankBump.y += currentSpeed * 0.3 * dt;
+    if (state.bankBump.life <= 0) state.bankBump = null;
+  }
 
   if (isPlaying) {
     state.distance += (currentSpeed * dt) / 10;
@@ -250,19 +293,7 @@ function update(dt) {
     state.boat.x += state.boat.vx * dt;
     state.boat.y += state.boat.vy * dt;
 
-    const minY = 70;
-    const maxY = BASE_HEIGHT - 60;
-    state.boat.y = Math.max(minY, Math.min(maxY, state.boat.y));
-
-    const minX = getLeftBankX(state.boat.y) + state.boat.width * 0.72;
-    const maxX = getRightBankX(state.boat.y) - state.boat.width * 0.72;
-    if (state.boat.x < minX) {
-      state.boat.x = minX;
-      state.boat.vx = Math.max(0, state.boat.vx);
-    } else if (state.boat.x > maxX) {
-      state.boat.x = maxX;
-      state.boat.vx = Math.min(0, state.boat.vx);
-    }
+    enforceRiverBoundaries();
 
     const targetTilt = (state.boat.vx / state.boat.speed) * 0.22;
     state.boat.tilt += (targetTilt - state.boat.tilt) * Math.min(1, dt * 10);
@@ -704,6 +735,14 @@ function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   renderWater();
   renderBanks();
+  if (state.bankBump) {
+    const t = 1 - state.bankBump.life / state.bankBump.maxLife;
+    ctx.strokeStyle = `rgba(235, 252, 255, ${(1 - t) * 0.65})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(state.bankBump.x, state.bankBump.y, 10 + t * 22, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   renderBoat();
 
   if (state.mode === "paused") {
