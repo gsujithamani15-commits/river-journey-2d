@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>River Journey</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="game-header">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1 class="game-title">River Journey</h1>
+      </div>
+      <div class="hud" aria-label="Game status">
+        <div class="hud-item">
+          <span class="hud-label">Phase</span>
+          <span class="hud-value" id="hud-phase">1</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Distance</span>
+          <span class="hud-value" id="hud-distance">0m</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Status</span>
+          <span class="hud-value" id="hud-status">Ready</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-stage" id="canvas-stage">
+      <canvas id="game-canvas" width="960" height="540" aria-label="River Journey game canvas"></canvas>
+      <div class="overlay" id="start-overlay">
+        <div class="overlay-card">
+          <h2>River Journey</h2>
+          <p>Use Arrow Keys or WASD to steer the boat.</p>
+          <button type="button" id="start-button">Start Journey</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="game-footer">
+      <div class="controls-hint">
+        <span class="key-badge">W</span>
+        <span class="key-badge">A</span>
+        <span class="key-badge">S</span>
+        <span class="key-badge">D</span>
+        <span class="hint-sep">or</span>
+        <span class="key-badge">Arrows</span>
+        <span class="hint-text">Steer</span>
+        <span class="hint-sep">&bull;</span>
+        <span class="key-badge">P</span>
+        <span class="hint-text">Pause</span>
+      </div>
+      <div class="fps-readout" id="fps-readout">FPS: --</div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
