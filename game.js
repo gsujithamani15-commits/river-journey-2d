@@ -1,4 +1,4 @@
-// River Journey — Phase 3: Boat Design
+// River Journey — Phase 4: Player Controls
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -27,7 +27,10 @@ const state = {
     y: BASE_HEIGHT * 0.72,
     width: 34,
     height: 62,
-    speed: 260,
+    speed: 280,
+    vx: 0,
+    vy: 0,
+    accel: 9.5,
     tilt: 0,
   },
   ripples: [],
@@ -199,9 +202,17 @@ function handleKeyUp(event) {
   if (key === "arrowright" || key === "d") input.right = false;
 }
 
+function resetInput() {
+  input.up = false;
+  input.down = false;
+  input.left = false;
+  input.right = false;
+}
+
 function handleInput() {
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", resetInput);
   startButton.addEventListener("click", () => setMode("playing"));
   window.addEventListener("resize", resizeCanvas);
 }
@@ -219,11 +230,25 @@ function update(dt) {
     state.distance += (currentSpeed * dt) / 10;
     hudDistance.textContent = `${Math.floor(state.distance)}m`;
 
-    const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    let moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
 
-    state.boat.x += moveX * state.boat.speed * dt;
-    state.boat.y += moveY * state.boat.speed * 0.85 * dt;
+    // Normalize diagonal movement so speed is consistent in all directions
+    if (moveX !== 0 && moveY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      moveX *= inv;
+      moveY *= inv;
+    }
+
+    // Smooth water inertia toward target velocity
+    const targetVx = moveX * state.boat.speed;
+    const targetVy = moveY * state.boat.speed * 0.85;
+    const blend = Math.min(1, dt * state.boat.accel);
+    state.boat.vx += (targetVx - state.boat.vx) * blend;
+    state.boat.vy += (targetVy - state.boat.vy) * blend;
+
+    state.boat.x += state.boat.vx * dt;
+    state.boat.y += state.boat.vy * dt;
 
     const minY = 70;
     const maxY = BASE_HEIGHT - 60;
@@ -231,11 +256,19 @@ function update(dt) {
 
     const minX = getLeftBankX(state.boat.y) + state.boat.width * 0.72;
     const maxX = getRightBankX(state.boat.y) - state.boat.width * 0.72;
-    state.boat.x = Math.max(minX, Math.min(maxX, state.boat.x));
+    if (state.boat.x < minX) {
+      state.boat.x = minX;
+      state.boat.vx = Math.max(0, state.boat.vx);
+    } else if (state.boat.x > maxX) {
+      state.boat.x = maxX;
+      state.boat.vx = Math.min(0, state.boat.vx);
+    }
 
-    const targetTilt = moveX * 0.16;
+    const targetTilt = (state.boat.vx / state.boat.speed) * 0.22;
     state.boat.tilt += (targetTilt - state.boat.tilt) * Math.min(1, dt * 10);
   } else {
+    state.boat.vx = 0;
+    state.boat.vy = 0;
     const targetX = (getLeftBankX(state.boat.y) + getRightBankX(state.boat.y)) / 2;
     state.boat.x += (targetX - state.boat.x) * Math.min(1, dt * 4);
     state.boat.tilt += (0 - state.boat.tilt) * Math.min(1, dt * 6);
