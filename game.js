@@ -1,4 +1,4 @@
-// River Journey — Phase 16: Timer System
+// River Journey — Phase 17: HUD Design
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -21,6 +21,8 @@ const restartButton = document.getElementById("restart-button");
 const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
 const hudTimer = document.getElementById("hud-timer");
+const hudProgressFill = document.getElementById("hud-progress-fill");
+const hudProgressPct = document.getElementById("hud-progress-pct");
 const hudTargets = document.getElementById("hud-targets");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
@@ -314,6 +316,8 @@ function startLevel(levelNum) {
   hudScore.textContent = String(Math.floor(state.score));
   hudTimer.textContent = `${Math.ceil(state.timeLeft)}s`;
   hudTimer.style.color = "";
+  hudProgressFill.style.width = "0%";
+  hudProgressPct.textContent = "0%";
   hudDistance.textContent = `0m / ${state.goalDistance}m`;
   hudTargets.textContent = levelNum === 2 ? `0 / ${LEVEL_2_TARGETS}` : "-";
   hudHits.textContent = "0";
@@ -791,6 +795,14 @@ function update(dt) {
     const clampedDist = Math.min(state.goalDistance, Math.floor(state.distance));
     const distDone = state.distance >= state.goalDistance;
     const targetsDone = state.level === 1 || state.targetsCollected >= LEVEL_2_TARGETS;
+
+    const distPct = Math.min(1, state.distance / state.goalDistance);
+    const totalPct =
+      state.level === 2
+        ? Math.round((distPct * 0.5 + (state.targetsCollected / LEVEL_2_TARGETS) * 0.5) * 100)
+        : Math.round(distPct * 100);
+    hudProgressFill.style.width = `${totalPct}%`;
+    hudProgressPct.textContent = `${totalPct}%`;
 
     hudDistance.textContent =
       distDone && state.level === 2
