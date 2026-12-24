@@ -1,4 +1,4 @@
-// River Journey — Phase 7: Collision Detection
+// River Journey — Phase 8: Basic Navigation
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -46,6 +46,7 @@ const state = {
   hits: 0,
   shakeTime: 0,
   hitCooldown: 0,
+  showGuide: true,
 };
 
 const input = {
@@ -234,6 +235,11 @@ function handleKeyDown(event) {
 
   if (key === "p" && state.mode !== "title") {
     setMode(state.mode === "playing" ? "paused" : "playing");
+    return;
+  }
+
+  if (key === "g") {
+    state.showGuide = !state.showGuide;
     return;
   }
 
@@ -883,6 +889,89 @@ function renderBoat() {
   ctx.restore();
 }
 
+function getSafePathX(y) {
+  const leftX = getLeftBankX(y) + 56;
+  const rightX = getRightBankX(y) - 56;
+  let targetX = (leftX + rightX) * 0.5;
+
+  // Gently push the guide path away from any nearby obstacle
+  for (const obs of state.obstacles) {
+    const dy = y - obs.y;
+    const influenceY = obs.radius + 78;
+    if (Math.abs(dy) >= influenceY) continue;
+
+    const falloff = 1 - Math.abs(dy) / influenceY;
+    const smooth = falloff * falloff;
+    const obsRightClear = rightX - obs.x;
+    const obsLeftClear = obs.x - leftX;
+    const pushDir = obsRightClear >= obsLeftClear ? 1 : -1;
+    const pushAmount = (obs.radius + 64) * smooth;
+
+    if (Math.abs(targetX - obs.x) < obs.radius + 54) {
+      targetX = obs.x + pushDir * pushAmount;
+    }
+  }
+
+  return Math.max(leftX, Math.min(rightX, targetX));
+}
+
+function renderNavigationPath() {
+  if (!state.showGuide) return;
+
+  const step = 18;
+  const points = [];
+  for (let y = -18; y <= BASE_HEIGHT + 18; y += step) {
+    points.push({ x: getSafePathX(y), y });
+  }
+
+  // Soft glowing river guide corridor
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.strokeStyle = "rgba(110, 245, 228, 0.14)";
+  ctx.lineWidth = 22;
+  ctx.beginPath();
+  points.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  ctx.stroke();
+
+  // Animated dashed center line
+  ctx.strokeStyle = "rgba(244, 214, 128, 0.62)";
+  ctx.lineWidth = 2.6;
+  ctx.setLineDash([12, 14]);
+  ctx.lineDashOffset = state.scrollOffset * 0.65;
+  ctx.beginPath();
+  points.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Small forward-pointing chevrons along the safe path
+  ctx.strokeStyle = "rgba(244, 228, 165, 0.72)";
+  ctx.lineWidth = 2;
+  for (let i = 4; i < points.length - 4; i += 6) {
+    const p = points[i];
+    const prev = points[i - 1];
+    const angle = Math.atan2(prev.y - p.y, prev.x - p.x);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(-6, -5);
+    ctx.lineTo(3, 0);
+    ctx.lineTo(-6, 5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
 function renderObstacles() {
   for (const obs of state.obstacles) {
     ctx.save();
@@ -999,6 +1088,7 @@ function render() {
     ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
   }
   renderWater();
+  renderNavigationPath();
   renderObstacles();
   renderBanks();
   if (state.bankBump) {
