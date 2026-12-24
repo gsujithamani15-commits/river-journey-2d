@@ -1,4 +1,4 @@
-// River Journey — Phase 15: Score System
+// River Journey — Phase 16: Timer System
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -6,6 +6,8 @@ const BANK_WIDTH = 138;
 const LEVEL_1_GOAL = 300;
 const LEVEL_2_GOAL = 400;
 const LEVEL_2_TARGETS = 5;
+const LEVEL_1_TIME = 45;
+const LEVEL_2_TIME = 55;
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -18,6 +20,7 @@ const completeSummary = document.getElementById("complete-summary");
 const restartButton = document.getElementById("restart-button");
 const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
+const hudTimer = document.getElementById("hud-timer");
 const hudTargets = document.getElementById("hud-targets");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
@@ -63,6 +66,7 @@ const state = {
   bankBump: null,
   hits: 0,
   score: 0,
+  timeLeft: LEVEL_1_TIME,
   routesFound: 0,
   hiddenRoutes: [],
   routeSpawnTimer: 3.2,
@@ -268,6 +272,12 @@ function setMode(newMode) {
       restartButton.textContent = "Play Level 1 Again";
     }
     hudStatus.textContent = "Complete";
+  } else if (newMode === "timeout") {
+    completeOverlay.classList.remove("hidden");
+    completeTitle.textContent = "Time's Up!";
+    completeSummary.textContent = `You reached ${Math.floor(state.distance)}m / ${state.goalDistance}m with score ${Math.floor(state.score)}. Try again!`;
+    restartButton.textContent = `Retry Level ${state.level}`;
+    hudStatus.textContent = "Time Up";
   } else {
     startOverlay.classList.remove("hidden");
     completeOverlay.classList.add("hidden");
@@ -281,6 +291,7 @@ function startLevel(levelNum) {
   state.riverSpeed = levelNum === 2 ? 158 : 120;
   state.distance = 0;
   state.score = levelNum === 1 ? 0 : state.score;
+  state.timeLeft = levelNum === 2 ? LEVEL_2_TIME : LEVEL_1_TIME;
   state.hits = 0;
   state.routesFound = 0;
   state.hiddenRoutes = [];
@@ -301,6 +312,8 @@ function startLevel(levelNum) {
   state.boat.tilt = 0;
   hudLevel.textContent = String(levelNum);
   hudScore.textContent = String(Math.floor(state.score));
+  hudTimer.textContent = `${Math.ceil(state.timeLeft)}s`;
+  hudTimer.style.color = "";
   hudDistance.textContent = `0m / ${state.goalDistance}m`;
   hudTargets.textContent = levelNum === 2 ? `0 / ${LEVEL_2_TARGETS}` : "-";
   hudHits.textContent = "0";
@@ -310,7 +323,11 @@ function startLevel(levelNum) {
 }
 
 function resetGame() {
-  startLevel(state.level === 1 ? 2 : 1);
+  if (state.mode === "timeout") {
+    startLevel(state.level);
+  } else {
+    startLevel(state.level === 1 ? 2 : 1);
+  }
 }
 
 function handleKeyDown(event) {
@@ -754,6 +771,14 @@ function update(dt) {
   }
 
   if (isPlaying) {
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    hudTimer.textContent = `${Math.ceil(state.timeLeft)}s`;
+    hudTimer.style.color = state.timeLeft <= 10 ? "#ff7b6b" : "";
+    if (state.timeLeft <= 0) {
+      setMode("timeout");
+      return;
+    }
+
     state.obstacleSpawnTimer -= dt;
     if (state.obstacleSpawnTimer <= 0) {
       spawnObstacle(-85);
