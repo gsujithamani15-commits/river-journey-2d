@@ -1,4 +1,4 @@
-// River Journey — Phase 6: Static Obstacles
+// River Journey — Phase 7: Collision Detection
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -10,6 +10,7 @@ const stage = document.getElementById("canvas-stage");
 const startOverlay = document.getElementById("start-overlay");
 const startButton = document.getElementById("start-button");
 const hudDistance = document.getElementById("hud-distance");
+const hudHits = document.getElementById("hud-hits");
 const hudStatus = document.getElementById("hud-status");
 const fpsReadout = document.getElementById("fps-readout");
 
@@ -42,6 +43,9 @@ const state = {
   obstacles: [],
   obstacleSpawnTimer: 0,
   bankBump: null,
+  hits: 0,
+  shakeTime: 0,
+  hitCooldown: 0,
 };
 
 const input = {
@@ -303,32 +307,82 @@ function enforceRiverBoundaries() {
   }
 }
 
+function detectObstacleCollision(boat, obs) {
+  const boatRadius = boat.width * 0.44;
+  const dx = boat.x - obs.x;
+  const dy = boat.y - obs.y;
+
+  if (obs.type === "rock") {
+    const minDist = boatRadius + obs.radius * 0.9;
+    const distSq = dx * dx + dy * dy;
+    if (distSq >= minDist * minDist) return null;
+    const dist = Math.sqrt(distSq) || 0.001;
+    return { nx: dx / dist, ny: dy / dist, overlap: minDist - dist };
+  }
+
+  if (obs.type === "island") {
+    const rx = obs.rx + boatRadius * 0.72;
+    const ry = obs.ry + boatRadius * 0.72;
+    const cos = Math.cos(-obs.angle);
+    const sin = Math.sin(-obs.angle);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    const normDist = Math.sqrt((lx * lx) / (rx * rx) + (ly * ly) / (ry * ry));
+    if (normDist >= 1) return null;
+    const inv = normDist || 0.001;
+    const lnx = lx / (rx * inv);
+    const lny = ly / (ry * inv);
+    const nx = lnx * Math.cos(obs.angle) - lny * Math.sin(obs.angle);
+    const ny = lnx * Math.sin(obs.angle) + lny * Math.cos(obs.angle);
+    const nLen = Math.hypot(nx, ny) || 1;
+    const overlap = (1 - normDist) * Math.min(rx, ry);
+    return { nx: nx / nLen, ny: ny / nLen, overlap };
+  }
+
+  // Log: rotated capsule distance check
+  const cos = Math.cos(-obs.angle);
+  const sin = Math.sin(-obs.angle);
+  const lx = dx * cos - dy * sin;
+  const ly = dx * sin + dy * cos;
+  const halfLen = Math.max(0, obs.width * 0.5 - obs.height * 0.4);
+  const clampedX = Math.max(-halfLen, Math.min(halfLen, lx));
+  const cdx = lx - clampedX;
+  const cdy = ly;
+  const minDist = boatRadius + obs.height * 0.48;
+  const distSq = cdx * cdx + cdy * cdy;
+  if (distSq >= minDist * minDist) return null;
+  const dist = Math.sqrt(distSq) || 0.001;
+  const lnx = cdx / dist;
+  const lny = cdy / dist;
+  return {
+    nx: lnx * Math.cos(obs.angle) - lny * Math.sin(obs.angle),
+    ny: lnx * Math.sin(obs.angle) + lny * Math.cos(obs.angle),
+    overlap: minDist - dist,
+  };
+}
+
 function resolveObstacleCollisions() {
   const boat = state.boat;
-  const boatRadius = boat.width * 0.48;
 
   for (const obs of state.obstacles) {
-    const dx = boat.x - obs.x;
-    const dy = boat.y - obs.y;
-    const minDist = boatRadius + obs.radius * 0.86;
-    const distSq = dx * dx + dy * dy;
+    const hit = detectObstacleCollision(boat, obs);
+    if (!hit) continue;
 
-    if (distSq < minDist * minDist) {
-      const dist = Math.sqrt(distSq) || 0.001;
-      const nx = dx / dist;
-      const ny = dy / dist;
-      const overlap = minDist - dist;
+    boat.x += hit.nx * hit.overlap;
+    boat.y += hit.ny * hit.overlap;
+    boat.vx += hit.nx * 140;
+    boat.vy += hit.ny * 100;
 
-      boat.x += nx * overlap;
-      boat.y += ny * overlap;
-      boat.vx += nx * 90;
-      boat.vy += ny * 70;
-
+    if (state.hitCooldown <= 0) {
+      state.hits += 1;
+      state.hitCooldown = 0.65;
+      state.shakeTime = 0.18;
+      hudHits.textContent = String(state.hits);
       state.bankBump = {
-        x: obs.x + nx * obs.radius * 0.8,
-        y: obs.y + ny * obs.radius * 0.8,
-        life: 0.25,
-        maxLife: 0.25,
+        x: boat.x - hit.nx * (boat.width * 0.4),
+        y: boat.y - hit.ny * (boat.width * 0.4),
+        life: 0.3,
+        maxLife: 0.3,
       };
     }
   }
@@ -342,6 +396,9 @@ function update(dt) {
 
   state.time += dt;
   state.scrollOffset += currentSpeed * dt;
+
+  if (state.hitCooldown > 0) state.hitCooldown = Math.max(0, state.hitCooldown - dt);
+  if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
 
   if (state.bankBump) {
     state.bankBump.life -= dt;
@@ -936,6 +993,11 @@ function renderObstacles() {
 
 function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+  ctx.save();
+  if (state.shakeTime > 0) {
+    const mag = (state.shakeTime / 0.18) * 5;
+    ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+  }
   renderWater();
   renderObstacles();
   renderBanks();
@@ -947,7 +1009,10 @@ function render() {
     ctx.arc(state.bankBump.x, state.bankBump.y, 10 + t * 22, 0, Math.PI * 2);
     ctx.stroke();
   }
-  renderBoat();
+  if (state.hitCooldown <= 0 || Math.floor(state.hitCooldown * 18) % 2 === 0) {
+    renderBoat();
+  }
+  ctx.restore();
 
   if (state.mode === "paused") {
     ctx.fillStyle = "rgba(7, 16, 19, 0.45)";
