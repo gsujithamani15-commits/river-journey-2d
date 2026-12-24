@@ -1,4 +1,4 @@
-// River Journey — Phase 13: Advanced Collision Detection
+// River Journey — Phase 14: Dual Target System
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -748,10 +748,31 @@ function update(dt) {
     }
 
     state.distance += (currentSpeed * dt) / 10;
-    hudDistance.textContent = `${Math.min(state.goalDistance, Math.floor(state.distance))}m / ${state.goalDistance}m`;
-
+    const clampedDist = Math.min(state.goalDistance, Math.floor(state.distance));
+    const distDone = state.distance >= state.goalDistance;
     const targetsDone = state.level === 1 || state.targetsCollected >= LEVEL_2_TARGETS;
-    if (state.distance >= state.goalDistance && targetsDone) {
+
+    hudDistance.textContent =
+      distDone && state.level === 2
+        ? `${state.goalDistance}m / ${state.goalDistance}m ✓`
+        : `${clampedDist}m / ${state.goalDistance}m`;
+
+    if (state.level === 2) {
+      hudTargets.textContent = targetsDone
+        ? `${state.targetsCollected} / ${LEVEL_2_TARGETS} ✓`
+        : `${state.targetsCollected} / ${LEVEL_2_TARGETS}`;
+
+      if (distDone && !targetsDone && !state.routeToast) {
+        const remaining = LEVEL_2_TARGETS - state.targetsCollected;
+        state.routeToast = {
+          text: `Target 1 done! Collect ${remaining} more beacon${remaining === 1 ? "" : "s"}.`,
+          life: 2.2,
+          maxLife: 2.2,
+        };
+      }
+    }
+
+    if (distDone && targetsDone) {
       state.distance = state.goalDistance;
       setMode("complete");
       return;
