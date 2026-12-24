@@ -1,14 +1,18 @@
-// River Journey — Phase 9: Hidden Routes
+// River Journey — Phase 10: Level 1 Completion
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
 const BANK_WIDTH = 138;
+const LEVEL_1_GOAL = 300;
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const stage = document.getElementById("canvas-stage");
 const startOverlay = document.getElementById("start-overlay");
 const startButton = document.getElementById("start-button");
+const completeOverlay = document.getElementById("complete-overlay");
+const completeSummary = document.getElementById("complete-summary");
+const restartButton = document.getElementById("restart-button");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
 const hudRoutes = document.getElementById("hud-routes");
@@ -222,13 +226,41 @@ function setMode(newMode) {
   state.mode = newMode;
   if (newMode === "playing") {
     startOverlay.classList.add("hidden");
+    completeOverlay.classList.add("hidden");
     hudStatus.textContent = "Sailing";
   } else if (newMode === "paused") {
     hudStatus.textContent = "Paused";
+  } else if (newMode === "complete") {
+    completeOverlay.classList.remove("hidden");
+    completeSummary.textContent = `You reached ${LEVEL_1_GOAL}m with ${state.hits} hit${state.hits === 1 ? "" : "s"} and ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"} found.`;
+    hudStatus.textContent = "Complete";
   } else {
     startOverlay.classList.remove("hidden");
+    completeOverlay.classList.add("hidden");
     hudStatus.textContent = "Ready";
   }
+}
+
+function resetGame() {
+  state.distance = 0;
+  state.hits = 0;
+  state.routesFound = 0;
+  state.hiddenRoutes = [];
+  state.routeSpawnTimer = 3.2;
+  state.routeToast = null;
+  state.hitCooldown = 0;
+  state.shakeTime = 0;
+  state.bankBump = null;
+  state.boat.x = BASE_WIDTH / 2;
+  state.boat.y = BASE_HEIGHT * 0.72;
+  state.boat.vx = 0;
+  state.boat.vy = 0;
+  state.boat.tilt = 0;
+  hudDistance.textContent = `0m / ${LEVEL_1_GOAL}m`;
+  hudHits.textContent = "0";
+  hudRoutes.textContent = "0";
+  initWorld();
+  setMode("playing");
 }
 
 function handleKeyDown(event) {
@@ -279,6 +311,7 @@ function handleInput() {
   window.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", resetInput);
   startButton.addEventListener("click", () => setMode("playing"));
+  restartButton.addEventListener("click", resetGame);
   window.addEventListener("resize", resizeCanvas);
 }
 
@@ -490,7 +523,13 @@ function update(dt) {
     }
 
     state.distance += (currentSpeed * dt) / 10;
-    hudDistance.textContent = `${Math.floor(state.distance)}m`;
+    hudDistance.textContent = `${Math.min(LEVEL_1_GOAL, Math.floor(state.distance))}m / ${LEVEL_1_GOAL}m`;
+
+    if (state.distance >= LEVEL_1_GOAL) {
+      state.distance = LEVEL_1_GOAL;
+      setMode("complete");
+      return;
+    }
 
     let moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     let moveY = (input.down ? 1 : 0) - (input.up ? 1 : 0);
@@ -1196,6 +1235,31 @@ function renderHiddenRoutes() {
   }
 }
 
+function renderFinishLine() {
+  const remainingMeters = LEVEL_1_GOAL - state.distance;
+  const finishY = state.boat.y - remainingMeters * 10;
+  if (finishY < -40 || finishY > BASE_HEIGHT + 40) return;
+
+  const leftX = getLeftBankX(finishY);
+  const rightX = getRightBankX(finishY);
+  const width = rightX - leftX;
+  const cols = Math.max(8, Math.floor(width / 22));
+  const cellW = width / cols;
+  const rowH = 12;
+
+  ctx.save();
+  for (let r = 0; r < 2; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      ctx.fillStyle = (r + c) % 2 === 0 ? "rgba(255, 255, 255, 0.88)" : "rgba(16, 35, 41, 0.85)";
+      ctx.fillRect(leftX + c * cellW, finishY - rowH + r * rowH, cellW, rowH);
+    }
+  }
+  ctx.fillStyle = "#f4b961";
+  ctx.fillRect(leftX - 6, finishY - 22, 8, 44);
+  ctx.fillRect(rightX - 2, finishY - 22, 8, 44);
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   ctx.save();
@@ -1205,6 +1269,7 @@ function render() {
   }
   renderWater();
   renderNavigationPath();
+  renderFinishLine();
   renderObstacles();
   renderBanks();
   renderHiddenRoutes();
