@@ -1,4 +1,4 @@
-// River Journey — Phase 5: River Boundaries
+// River Journey — Phase 6: Static Obstacles
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -39,6 +39,8 @@ const state = {
   trees: [],
   rocks: [],
   flowers: [],
+  obstacles: [],
+  obstacleSpawnTimer: 0,
   bankBump: null,
 };
 
@@ -140,6 +142,53 @@ function initWorld() {
       y: Math.random() * BASE_HEIGHT,
       size: 2.5 + Math.random() * 2,
       color: flowerColors[i % flowerColors.length],
+    });
+  }
+
+  state.obstacles = [];
+  state.obstacleSpawnTimer = 0.6;
+  // Place a couple of initial static obstacles visible ahead of the boat
+  spawnObstacle(150, "rock");
+  spawnObstacle(285, "log");
+  spawnObstacle(-40, "island");
+}
+
+function spawnObstacle(y = -80, forcedType = null) {
+  const types = ["rock", "log", "island"];
+  const type = forcedType || types[Math.floor(Math.random() * types.length)];
+  const leftX = getLeftBankX(y);
+  const rightX = getRightBankX(y);
+  const margin = type === "island" ? 95 : 70;
+  const span = Math.max(80, rightX - leftX - margin * 2);
+  const x = leftX + margin + Math.random() * span;
+
+  if (type === "rock") {
+    state.obstacles.push({
+      type,
+      x,
+      y,
+      radius: 20 + Math.random() * 10,
+      angle: Math.random() * Math.PI * 2,
+    });
+  } else if (type === "log") {
+    state.obstacles.push({
+      type,
+      x,
+      y,
+      width: 66 + Math.random() * 26,
+      height: 18 + Math.random() * 6,
+      radius: 26,
+      angle: (Math.random() - 0.5) * 0.5,
+    });
+  } else {
+    state.obstacles.push({
+      type,
+      x,
+      y,
+      rx: 42 + Math.random() * 14,
+      ry: 28 + Math.random() * 10,
+      radius: 34,
+      angle: (Math.random() - 0.5) * 0.25,
     });
   }
 }
@@ -254,6 +303,37 @@ function enforceRiverBoundaries() {
   }
 }
 
+function resolveObstacleCollisions() {
+  const boat = state.boat;
+  const boatRadius = boat.width * 0.48;
+
+  for (const obs of state.obstacles) {
+    const dx = boat.x - obs.x;
+    const dy = boat.y - obs.y;
+    const minDist = boatRadius + obs.radius * 0.86;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < minDist * minDist) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = minDist - dist;
+
+      boat.x += nx * overlap;
+      boat.y += ny * overlap;
+      boat.vx += nx * 90;
+      boat.vy += ny * 70;
+
+      state.bankBump = {
+        x: obs.x + nx * obs.radius * 0.8,
+        y: obs.y + ny * obs.radius * 0.8,
+        life: 0.25,
+        maxLife: 0.25,
+      };
+    }
+  }
+}
+
 function update(dt) {
   if (state.mode === "paused") return;
 
@@ -269,7 +349,21 @@ function update(dt) {
     if (state.bankBump.life <= 0) state.bankBump = null;
   }
 
+  for (let i = state.obstacles.length - 1; i >= 0; i -= 1) {
+    const obs = state.obstacles[i];
+    obs.y += currentSpeed * dt;
+    if (obs.y > BASE_HEIGHT + 110) {
+      state.obstacles.splice(i, 1);
+    }
+  }
+
   if (isPlaying) {
+    state.obstacleSpawnTimer -= dt;
+    if (state.obstacleSpawnTimer <= 0) {
+      spawnObstacle(-85);
+      state.obstacleSpawnTimer = 1.45 + Math.random() * 1.1;
+    }
+
     state.distance += (currentSpeed * dt) / 10;
     hudDistance.textContent = `${Math.floor(state.distance)}m`;
 
@@ -293,6 +387,7 @@ function update(dt) {
     state.boat.x += state.boat.vx * dt;
     state.boat.y += state.boat.vy * dt;
 
+    resolveObstacleCollisions();
     enforceRiverBoundaries();
 
     const targetTilt = (state.boat.vx / state.boat.speed) * 0.22;
@@ -731,9 +826,118 @@ function renderBoat() {
   ctx.restore();
 }
 
+function renderObstacles() {
+  for (const obs of state.obstacles) {
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+    ctx.rotate(obs.angle);
+
+    if (obs.type === "rock") {
+      // Water foam ring around boulder
+      ctx.strokeStyle = "rgba(225, 250, 255, 0.4)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, obs.radius + 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Shadow
+      ctx.fillStyle = "rgba(8, 28, 36, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(4, 5, obs.radius, obs.radius * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Boulder body
+      ctx.fillStyle = "#6c7572";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, obs.radius, obs.radius * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Highlight & moss patch
+      ctx.fillStyle = "rgba(220, 232, 226, 0.25)";
+      ctx.beginPath();
+      ctx.ellipse(-obs.radius * 0.28, -obs.radius * 0.22, obs.radius * 0.45, obs.radius * 0.32, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(74, 138, 72, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(obs.radius * 0.26, obs.radius * 0.18, obs.radius * 0.32, obs.radius * 0.22, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.type === "log") {
+      const hw = obs.width / 2;
+      const hh = obs.height / 2;
+
+      // Shadow
+      ctx.fillStyle = "rgba(8, 28, 36, 0.32)";
+      ctx.beginPath();
+      ctx.roundRect(-hw + 3, -hh + 5, obs.width, obs.height, hh);
+      ctx.fill();
+
+      // Log bark
+      ctx.fillStyle = "#7a4d2b";
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, obs.width, obs.height, hh);
+      ctx.fill();
+
+      // Bark lines
+      ctx.strokeStyle = "rgba(56, 32, 14, 0.45)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 12, -hh * 0.35);
+      ctx.lineTo(hw - 12, -hh * 0.25);
+      ctx.moveTo(-hw + 16, hh * 0.3);
+      ctx.lineTo(hw - 16, hh * 0.38);
+      ctx.stroke();
+
+      // Cut end rings
+      ctx.fillStyle = "#cfa06c";
+      ctx.beginPath();
+      ctx.ellipse(-hw + 4, 0, 5, hh * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Small island foam edge
+      ctx.strokeStyle = "rgba(225, 250, 255, 0.45)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, obs.rx + 4, obs.ry + 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Sandy shore
+      ctx.fillStyle = "#d1b77d";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, obs.rx, obs.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Grass center
+      ctx.fillStyle = "#3f8746";
+      ctx.beginPath();
+      ctx.ellipse(-2, -1, obs.rx * 0.72, obs.ry * 0.68, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Small island tree/shrub
+      ctx.fillStyle = "rgba(10, 28, 16, 0.3)";
+      ctx.beginPath();
+      ctx.arc(4, 3, 13, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#26633b";
+      ctx.beginPath();
+      ctx.arc(-1, -2, 13, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(148, 222, 134, 0.3)";
+      ctx.beginPath();
+      ctx.arc(-5, -5, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   renderWater();
+  renderObstacles();
   renderBanks();
   if (state.bankBump) {
     const t = 1 - state.bankBump.life / state.bankBump.maxLife;
