@@ -1,4 +1,4 @@
-// River Journey — Phase 12: Dynamic Hazards
+// River Journey — Phase 13: Advanced Collision Detection
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -602,6 +602,42 @@ function spawnHazard(y = -70) {
   }
 }
 
+function detectHazardCollision(boat, hazard) {
+  const boatRadius = boat.width * 0.44;
+  const dx = boat.x - hazard.x;
+  const dy = boat.y - hazard.y;
+
+  if (hazard.type === "drifter") {
+    // Rotated capsule collision matching the drifting log's exact shape & angle
+    const cos = Math.cos(-hazard.angle);
+    const sin = Math.sin(-hazard.angle);
+    const lx = dx * cos - dy * sin;
+    const ly = dx * sin + dy * cos;
+    const halfLen = Math.max(0, hazard.width * 0.5 - hazard.height * 0.4);
+    const clampedX = Math.max(-halfLen, Math.min(halfLen, lx));
+    const cdx = lx - clampedX;
+    const cdy = ly;
+    const minDist = boatRadius + hazard.height * 0.5;
+    const distSq = cdx * cdx + cdy * cdy;
+    if (distSq >= minDist * minDist) return null;
+    const dist = Math.sqrt(distSq) || 0.001;
+    const lnx = cdx / dist;
+    const lny = cdy / dist;
+    return {
+      nx: lnx * Math.cos(hazard.angle) - lny * Math.sin(hazard.angle),
+      ny: lnx * Math.sin(hazard.angle) + lny * Math.cos(hazard.angle),
+      overlap: minDist - dist,
+    };
+  }
+
+  // Whirlpool inner eye collision
+  const minDist = boatRadius * 0.65 + hazard.radius * 0.42;
+  const distSq = dx * dx + dy * dy;
+  if (distSq >= minDist * minDist) return null;
+  const dist = Math.sqrt(distSq) || 0.001;
+  return { nx: dx / dist, ny: dy / dist, overlap: minDist - dist };
+}
+
 function updateHazards(dt, currentSpeed, isPlaying) {
   if (isPlaying) {
     state.hazardSpawnTimer -= dt;
@@ -629,23 +665,6 @@ function updateHazards(dt, currentSpeed, isPlaying) {
         h.vx = -Math.abs(h.vx);
       }
       h.angle = Math.sin(state.time * 3 + i) * 0.12;
-
-      if (isPlaying) {
-        const dist = Math.hypot(boat.x - h.x, boat.y - h.y);
-        if (dist < boat.width * 0.45 + 22) {
-          const nx = (boat.x - h.x) / (dist || 1);
-          const ny = (boat.y - h.y) / (dist || 1);
-          boat.vx += nx * 160;
-          boat.vy += ny * 110;
-          if (state.hitCooldown <= 0) {
-            state.hits += 1;
-            state.hitCooldown = 0.65;
-            state.shakeTime = 0.2;
-            hudHits.textContent = String(state.hits);
-            state.bankBump = { x: h.x, y: h.y, life: 0.3, maxLife: 0.3 };
-          }
-        }
-      }
     } else {
       // Swirling whirlpool: gently pulls boat toward its center
       h.angle += dt * 4.5;
@@ -658,12 +677,28 @@ function updateHazards(dt, currentSpeed, isPlaying) {
           boat.vx += (dx / dist) * pull * dt;
           boat.vy += (dy / dist) * pull * dt;
         }
-        if (dist < h.radius * 0.55 && state.hitCooldown <= 0) {
+      }
+    }
+
+    if (isPlaying) {
+      const hit = detectHazardCollision(boat, h);
+      if (hit) {
+        boat.x += hit.nx * hit.overlap;
+        boat.y += hit.ny * hit.overlap;
+        boat.vx += hit.nx * 165;
+        boat.vy += hit.ny * 115;
+
+        if (state.hitCooldown <= 0) {
           state.hits += 1;
-          state.hitCooldown = 0.7;
+          state.hitCooldown = 0.68;
           state.shakeTime = 0.22;
           hudHits.textContent = String(state.hits);
-          state.bankBump = { x: h.x, y: h.y, life: 0.35, maxLife: 0.35 };
+          state.bankBump = {
+            x: boat.x - hit.nx * (boat.width * 0.4),
+            y: boat.y - hit.ny * (boat.width * 0.4),
+            life: 0.34,
+            maxLife: 0.34,
+          };
         }
       }
     }
