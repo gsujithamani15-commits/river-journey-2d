@@ -1,4 +1,4 @@
-// River Journey — Phase 17: HUD Design
+// River Journey — Phase 18: Win and Lose States
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -8,6 +8,7 @@ const LEVEL_2_GOAL = 400;
 const LEVEL_2_TARGETS = 5;
 const LEVEL_1_TIME = 45;
 const LEVEL_2_TIME = 55;
+const MAX_HITS = 5;
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -251,8 +252,26 @@ function addScore(points) {
   hudScore.textContent = String(Math.floor(state.score));
 }
 
+function registerHit(bumpX, bumpY, cooldown = 0.65, shake = 0.2) {
+  state.hits += 1;
+  state.hitCooldown = cooldown;
+  state.shakeTime = shake;
+  hudHits.textContent = `${state.hits} / ${MAX_HITS}`;
+  hudHits.style.color = state.hits >= MAX_HITS - 1 ? "#ff7b6b" : "";
+  state.bankBump = { x: bumpX, y: bumpY, life: 0.32, maxLife: 0.32 };
+
+  if (state.hits >= MAX_HITS) {
+    setMode("gameover");
+  }
+}
+
 function setMode(newMode) {
   state.mode = newMode;
+  const card = completeOverlay.querySelector(".overlay-card");
+  if (card) {
+    card.classList.remove("victory", "gameover");
+  }
+
   if (newMode === "playing") {
     startOverlay.classList.add("hidden");
     completeOverlay.classList.add("hidden");
@@ -263,23 +282,32 @@ function setMode(newMode) {
     const cleanBonus = Math.max(0, 500 - state.hits * 50);
     addScore(cleanBonus);
     const totalScore = Math.floor(state.score);
+    if (card) card.classList.add("victory");
     completeOverlay.classList.remove("hidden");
     if (state.level === 1) {
-      completeTitle.textContent = "Level 1 Complete!";
-      completeSummary.textContent = `Score: ${totalScore} | Hits: ${state.hits} | Hidden Routes: ${state.routesFound}. Ready for Level 2?`;
+      completeTitle.textContent = "Victory — Level 1 Complete!";
+      completeSummary.textContent = `Score: ${totalScore} | Hits: ${state.hits}/${MAX_HITS} | Hidden Routes: ${state.routesFound}. Ready for Level 2?`;
       restartButton.textContent = "Start Level 2";
     } else {
-      completeTitle.textContent = "Level 2 Complete!";
-      completeSummary.textContent = `Final Score: ${totalScore} | Beacons: ${LEVEL_2_TARGETS}/${LEVEL_2_TARGETS} | Hits: ${state.hits} | Hidden Routes: ${state.routesFound}.`;
+      completeTitle.textContent = "Victory — Journey Complete!";
+      completeSummary.textContent = `Final Score: ${totalScore} | Beacons: ${LEVEL_2_TARGETS}/${LEVEL_2_TARGETS} | Hits: ${state.hits}/${MAX_HITS} | Hidden Routes: ${state.routesFound}.`;
       restartButton.textContent = "Play Level 1 Again";
     }
-    hudStatus.textContent = "Complete";
+    hudStatus.textContent = "Victory";
   } else if (newMode === "timeout") {
+    if (card) card.classList.add("gameover");
     completeOverlay.classList.remove("hidden");
-    completeTitle.textContent = "Time's Up!";
+    completeTitle.textContent = "Game Over — Time's Up!";
     completeSummary.textContent = `You reached ${Math.floor(state.distance)}m / ${state.goalDistance}m with score ${Math.floor(state.score)}. Try again!`;
     restartButton.textContent = `Retry Level ${state.level}`;
-    hudStatus.textContent = "Time Up";
+    hudStatus.textContent = "Game Over";
+  } else if (newMode === "gameover") {
+    if (card) card.classList.add("gameover");
+    completeOverlay.classList.remove("hidden");
+    completeTitle.textContent = "Game Over — Boat Damaged!";
+    completeSummary.textContent = `Too many collisions (${state.hits}/${MAX_HITS}) at ${Math.floor(state.distance)}m. Score: ${Math.floor(state.score)}.`;
+    restartButton.textContent = `Retry Level ${state.level}`;
+    hudStatus.textContent = "Game Over";
   } else {
     startOverlay.classList.remove("hidden");
     completeOverlay.classList.add("hidden");
@@ -320,14 +348,15 @@ function startLevel(levelNum) {
   hudProgressPct.textContent = "0%";
   hudDistance.textContent = `0m / ${state.goalDistance}m`;
   hudTargets.textContent = levelNum === 2 ? `0 / ${LEVEL_2_TARGETS}` : "-";
-  hudHits.textContent = "0";
+  hudHits.textContent = `0 / ${MAX_HITS}`;
+  hudHits.style.color = "";
   hudRoutes.textContent = "0";
   initWorld();
   setMode("playing");
 }
 
 function resetGame() {
-  if (state.mode === "timeout") {
+  if (state.mode === "timeout" || state.mode === "gameover") {
     startLevel(state.level);
   } else {
     startLevel(state.level === 1 ? 2 : 1);
@@ -489,16 +518,12 @@ function resolveObstacleCollisions() {
     boat.vy += hit.ny * 100;
 
     if (state.hitCooldown <= 0) {
-      state.hits += 1;
-      state.hitCooldown = 0.65;
-      state.shakeTime = 0.18;
-      hudHits.textContent = String(state.hits);
-      state.bankBump = {
-        x: boat.x - hit.nx * (boat.width * 0.4),
-        y: boat.y - hit.ny * (boat.width * 0.4),
-        life: 0.3,
-        maxLife: 0.3,
-      };
+      registerHit(
+        boat.x - hit.nx * (boat.width * 0.4),
+        boat.y - hit.ny * (boat.width * 0.4),
+        0.65,
+        0.18
+      );
     }
   }
 }
@@ -724,16 +749,12 @@ function updateHazards(dt, currentSpeed, isPlaying) {
         boat.vy += hit.ny * 115;
 
         if (state.hitCooldown <= 0) {
-          state.hits += 1;
-          state.hitCooldown = 0.68;
-          state.shakeTime = 0.22;
-          hudHits.textContent = String(state.hits);
-          state.bankBump = {
-            x: boat.x - hit.nx * (boat.width * 0.4),
-            y: boat.y - hit.ny * (boat.width * 0.4),
-            life: 0.34,
-            maxLife: 0.34,
-          };
+          registerHit(
+            boat.x - hit.nx * (boat.width * 0.4),
+            boat.y - hit.ny * (boat.width * 0.4),
+            0.68,
+            0.22
+          );
         }
       }
     }
