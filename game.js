@@ -1,4 +1,4 @@
-// River Journey — Phase 8: Basic Navigation
+// River Journey — Phase 9: Hidden Routes
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -11,6 +11,7 @@ const startOverlay = document.getElementById("start-overlay");
 const startButton = document.getElementById("start-button");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
+const hudRoutes = document.getElementById("hud-routes");
 const hudStatus = document.getElementById("hud-status");
 const fpsReadout = document.getElementById("fps-readout");
 
@@ -44,6 +45,10 @@ const state = {
   obstacleSpawnTimer: 0,
   bankBump: null,
   hits: 0,
+  routesFound: 0,
+  hiddenRoutes: [],
+  routeSpawnTimer: 3.2,
+  routeToast: null,
   shakeTime: 0,
   hitCooldown: 0,
   showGuide: true,
@@ -394,6 +399,61 @@ function resolveObstacleCollisions() {
   }
 }
 
+function spawnHiddenRoute(y = -180) {
+  const side = Math.random() > 0.5 ? "left" : "right";
+  state.hiddenRoutes.push({
+    side,
+    y,
+    length: 170 + Math.random() * 50,
+    depth: 44 + Math.random() * 14,
+    discovered: false,
+    reveal: 0, // 0 = faint mist, 1 = brightly revealed
+  });
+}
+
+function updateHiddenRoutes(dt, currentSpeed, isPlaying) {
+  if (isPlaying) {
+    state.routeSpawnTimer -= dt;
+    if (state.routeSpawnTimer <= 0) {
+      spawnHiddenRoute(-190);
+      state.routeSpawnTimer = 6.5 + Math.random() * 3.5;
+    }
+  }
+
+  for (let i = state.hiddenRoutes.length - 1; i >= 0; i -= 1) {
+    const route = state.hiddenRoutes[i];
+    route.y += currentSpeed * dt;
+
+    const midY = route.y + route.length * 0.5;
+    const bankX = route.side === "left" ? getLeftBankX(midY) : getRightBankX(midY);
+    const entryX = route.side === "left" ? bankX + 18 : bankX - 18;
+    const dist = Math.hypot(state.boat.x - entryX, state.boat.y - midY);
+
+    if (isPlaying && !route.discovered && dist < 84) {
+      route.discovered = true;
+      state.routesFound += 1;
+      hudRoutes.textContent = String(state.routesFound);
+      state.routeToast = {
+        text: "Hidden Route Discovered!",
+        life: 2.0,
+        maxLife: 2.0,
+      };
+    }
+
+    const targetReveal = route.discovered ? 1 : dist < 135 ? 0.5 : 0.15;
+    route.reveal += (targetReveal - route.reveal) * Math.min(1, dt * 4);
+
+    if (route.y > BASE_HEIGHT + 80) {
+      state.hiddenRoutes.splice(i, 1);
+    }
+  }
+
+  if (state.routeToast) {
+    state.routeToast.life -= dt;
+    if (state.routeToast.life <= 0) state.routeToast = null;
+  }
+}
+
 function update(dt) {
   if (state.mode === "paused") return;
 
@@ -405,6 +465,8 @@ function update(dt) {
 
   if (state.hitCooldown > 0) state.hitCooldown = Math.max(0, state.hitCooldown - dt);
   if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+
+  updateHiddenRoutes(dt, currentSpeed, isPlaying);
 
   if (state.bankBump) {
     state.bankBump.life -= dt;
@@ -1080,6 +1142,60 @@ function renderObstacles() {
   }
 }
 
+function renderHiddenRoutes() {
+  for (const route of state.hiddenRoutes) {
+    const startY = route.y;
+    const endY = route.y + route.length;
+    const midY = (startY + endY) * 0.5;
+    const isLeft = route.side === "left";
+    const bankTop = isLeft ? getLeftBankX(startY) : getRightBankX(startY);
+    const bankMid = isLeft ? getLeftBankX(midY) : getRightBankX(midY);
+    const bankBot = isLeft ? getLeftBankX(endY) : getRightBankX(endY);
+    const dir = isLeft ? -1 : 1;
+    const depth = route.depth;
+
+    ctx.save();
+
+    // Carve an alternative glowing side-channel into the riverbank
+    ctx.beginPath();
+    ctx.moveTo(bankTop, startY);
+    ctx.bezierCurveTo(
+      bankTop + dir * depth,
+      startY + route.length * 0.25,
+      bankBot + dir * depth,
+      endY - route.length * 0.25,
+      bankBot,
+      endY
+    );
+    ctx.closePath();
+
+    const waterColor = route.discovered
+      ? `rgba(78, 224, 214, ${0.55 + route.reveal * 0.3})`
+      : `rgba(56, 178, 178, ${0.35 + route.reveal * 0.35})`;
+    ctx.fillStyle = waterColor;
+    ctx.fill();
+
+    // Soft shimmering outline hinting at the hidden path
+    ctx.strokeStyle = route.discovered
+      ? `rgba(255, 230, 140, ${0.65 + 0.2 * Math.sin(state.time * 6)})`
+      : `rgba(190, 250, 246, ${0.28 + route.reveal * 0.45})`;
+    ctx.lineWidth = route.discovered ? 3.5 : 2.5;
+    ctx.stroke();
+
+    // Subtle floating firefly/sparkle marker at the entrance
+    const markerX = bankMid + dir * (depth * 0.42);
+    const pulse = 0.6 + 0.4 * Math.sin(state.time * 5 + route.y * 0.05);
+    ctx.fillStyle = route.discovered
+      ? `rgba(255, 230, 130, ${0.75 * pulse})`
+      : `rgba(165, 252, 244, ${(0.25 + route.reveal * 0.5) * pulse})`;
+    ctx.beginPath();
+    ctx.arc(markerX, midY, route.discovered ? 6 : 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   ctx.save();
@@ -1091,6 +1207,7 @@ function render() {
   renderNavigationPath();
   renderObstacles();
   renderBanks();
+  renderHiddenRoutes();
   if (state.bankBump) {
     const t = 1 - state.bankBump.life / state.bankBump.maxLife;
     ctx.strokeStyle = `rgba(235, 252, 255, ${(1 - t) * 0.65})`;
@@ -1103,6 +1220,26 @@ function render() {
     renderBoat();
   }
   ctx.restore();
+
+  if (state.routeToast) {
+    const t = state.routeToast.life / state.routeToast.maxLife;
+    const alpha = Math.min(1, t * 2.5);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(16, 35, 41, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(BASE_WIDTH / 2 - 135, 24, 270, 38, 19);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(244, 214, 128, 0.7)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffe699";
+    ctx.font = "600 15px Segoe UI, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(state.routeToast.text, BASE_WIDTH / 2, 43);
+    ctx.restore();
+  }
 
   if (state.mode === "paused") {
     ctx.fillStyle = "rgba(7, 16, 19, 0.45)";
