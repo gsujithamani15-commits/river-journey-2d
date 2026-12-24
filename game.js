@@ -1,4 +1,4 @@
-// River Journey — Phase 19: Restart Functionality
+// River Journey — Phase 20: Final Testing and Polish
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -387,7 +387,7 @@ function handleKeyDown(event) {
   }
 
   if (key === "enter" && state.mode === "title") {
-    setMode("playing");
+    startLevel(1);
     return;
   }
 
@@ -416,7 +416,7 @@ function handleInput() {
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", resetInput);
-  startButton.addEventListener("click", () => setMode("playing"));
+  startButton.addEventListener("click", () => startLevel(1));
   restartButton.addEventListener("click", resetGame);
   hudRestartBtn.addEventListener("click", () => startLevel(state.level));
   window.addEventListener("resize", resizeCanvas);
