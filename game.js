@@ -1,4 +1,4 @@
-// River Journey — Phase 14: Dual Target System
+// River Journey — Phase 15: Score System
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -17,6 +17,7 @@ const completeTitle = document.getElementById("complete-title");
 const completeSummary = document.getElementById("complete-summary");
 const restartButton = document.getElementById("restart-button");
 const hudLevel = document.getElementById("hud-level");
+const hudScore = document.getElementById("hud-score");
 const hudTargets = document.getElementById("hud-targets");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
@@ -61,6 +62,7 @@ const state = {
   targetSpawnTimer: 1.8,
   bankBump: null,
   hits: 0,
+  score: 0,
   routesFound: 0,
   hiddenRoutes: [],
   routeSpawnTimer: 3.2,
@@ -238,6 +240,11 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function addScore(points) {
+  state.score = Math.max(0, state.score + points);
+  hudScore.textContent = String(Math.floor(state.score));
+}
+
 function setMode(newMode) {
   state.mode = newMode;
   if (newMode === "playing") {
@@ -247,14 +254,17 @@ function setMode(newMode) {
   } else if (newMode === "paused") {
     hudStatus.textContent = "Paused";
   } else if (newMode === "complete") {
+    const cleanBonus = Math.max(0, 500 - state.hits * 50);
+    addScore(cleanBonus);
+    const totalScore = Math.floor(state.score);
     completeOverlay.classList.remove("hidden");
     if (state.level === 1) {
       completeTitle.textContent = "Level 1 Complete!";
-      completeSummary.textContent = `You reached ${LEVEL_1_GOAL}m with ${state.hits} hit${state.hits === 1 ? "" : "s"} and ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"} found. Ready for Level 2?`;
+      completeSummary.textContent = `Score: ${totalScore} | Hits: ${state.hits} | Hidden Routes: ${state.routesFound}. Ready for Level 2?`;
       restartButton.textContent = "Start Level 2";
     } else {
       completeTitle.textContent = "Level 2 Complete!";
-      completeSummary.textContent = `You reached ${LEVEL_2_GOAL}m, collected all ${LEVEL_2_TARGETS} beacons, had ${state.hits} hit${state.hits === 1 ? "" : "s"}, and found ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"}.`;
+      completeSummary.textContent = `Final Score: ${totalScore} | Beacons: ${LEVEL_2_TARGETS}/${LEVEL_2_TARGETS} | Hits: ${state.hits} | Hidden Routes: ${state.routesFound}.`;
       restartButton.textContent = "Play Level 1 Again";
     }
     hudStatus.textContent = "Complete";
@@ -270,6 +280,7 @@ function startLevel(levelNum) {
   state.goalDistance = levelNum === 2 ? LEVEL_2_GOAL : LEVEL_1_GOAL;
   state.riverSpeed = levelNum === 2 ? 158 : 120;
   state.distance = 0;
+  state.score = levelNum === 1 ? 0 : state.score;
   state.hits = 0;
   state.routesFound = 0;
   state.hiddenRoutes = [];
@@ -289,6 +300,7 @@ function startLevel(levelNum) {
   state.boat.vy = 0;
   state.boat.tilt = 0;
   hudLevel.textContent = String(levelNum);
+  hudScore.textContent = String(Math.floor(state.score));
   hudDistance.textContent = `0m / ${state.goalDistance}m`;
   hudTargets.textContent = levelNum === 2 ? `0 / ${LEVEL_2_TARGETS}` : "-";
   hudHits.textContent = "0";
@@ -503,9 +515,10 @@ function updateHiddenRoutes(dt, currentSpeed, isPlaying) {
     if (isPlaying && !route.discovered && dist < 84) {
       route.discovered = true;
       state.routesFound += 1;
+      addScore(250);
       hudRoutes.textContent = String(state.routesFound);
       state.routeToast = {
-        text: "Hidden Route Discovered!",
+        text: "Hidden Route Discovered! +250",
         life: 2.0,
         maxLife: 2.0,
       };
@@ -557,9 +570,10 @@ function updateTargets(dt, currentSpeed, isPlaying) {
       if (dist < state.boat.width * 0.55 + t.radius) {
         state.targets.splice(i, 1);
         state.targetsCollected = Math.min(LEVEL_2_TARGETS, state.targetsCollected + 1);
+        addScore(200);
         hudTargets.textContent = `${state.targetsCollected} / ${LEVEL_2_TARGETS}`;
         state.routeToast = {
-          text: `Beacon Collected! (${state.targetsCollected}/${LEVEL_2_TARGETS})`,
+          text: `Beacon Collected! +200 (${state.targetsCollected}/${LEVEL_2_TARGETS})`,
           life: 1.5,
           maxLife: 1.5,
         };
@@ -748,6 +762,7 @@ function update(dt) {
     }
 
     state.distance += (currentSpeed * dt) / 10;
+    addScore(currentSpeed * dt);
     const clampedDist = Math.min(state.goalDistance, Math.floor(state.distance));
     const distDone = state.distance >= state.goalDistance;
     const targetsDone = state.level === 1 || state.targetsCollected >= LEVEL_2_TARGETS;
