@@ -16,11 +16,19 @@
       <div class="hud" aria-label="Game status">
         <div class="hud-item">
           <span class="hud-label">Phase</span>
-          <span class="hud-value" id="hud-phase">10</span>
+          <span class="hud-value" id="hud-phase">11</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Level</span>
+          <span class="hud-value" id="hud-level">1</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">Distance</span>
           <span class="hud-value" id="hud-distance">0m / 300m</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Targets</span>
+          <span class="hud-value" id="hud-targets">-</span>
         </div>
         <div class="hud-item">
           <span class="hud-label">Hits</span>
@@ -48,9 +56,9 @@
       </div>
       <div class="overlay hidden" id="complete-overlay">
         <div class="overlay-card">
-          <h2>Level 1 Complete!</h2>
+          <h2 id="complete-title">Level 1 Complete!</h2>
           <p id="complete-summary">You reached the finish line safely.</p>
-          <button type="button" id="restart-button">Play Again</button>
+          <button type="button" id="restart-button">Next Level</button>
         </div>
       </div>
     </main>

@@ -1,9 +1,11 @@
-// River Journey — Phase 10: Level 1 Completion
+// River Journey — Phase 11: Level 2 Design
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
 const BANK_WIDTH = 138;
 const LEVEL_1_GOAL = 300;
+const LEVEL_2_GOAL = 400;
+const LEVEL_2_TARGETS = 5;
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -11,8 +13,11 @@ const stage = document.getElementById("canvas-stage");
 const startOverlay = document.getElementById("start-overlay");
 const startButton = document.getElementById("start-button");
 const completeOverlay = document.getElementById("complete-overlay");
+const completeTitle = document.getElementById("complete-title");
 const completeSummary = document.getElementById("complete-summary");
 const restartButton = document.getElementById("restart-button");
+const hudLevel = document.getElementById("hud-level");
+const hudTargets = document.getElementById("hud-targets");
 const hudDistance = document.getElementById("hud-distance");
 const hudHits = document.getElementById("hud-hits");
 const hudRoutes = document.getElementById("hud-routes");
@@ -20,7 +25,9 @@ const hudStatus = document.getElementById("hud-status");
 const fpsReadout = document.getElementById("fps-readout");
 
 const state = {
-  mode: "title", // "title" | "playing" | "paused"
+  mode: "title", // "title" | "playing" | "paused" | "complete"
+  level: 1,
+  goalDistance: LEVEL_1_GOAL,
   time: 0,
   distance: 0,
   scrollOffset: 0,
@@ -47,6 +54,9 @@ const state = {
   flowers: [],
   obstacles: [],
   obstacleSpawnTimer: 0,
+  targets: [],
+  targetsCollected: 0,
+  targetSpawnTimer: 1.8,
   bankBump: null,
   hits: 0,
   routesFound: 0,
@@ -66,17 +76,21 @@ const input = {
 };
 
 function getRiverOffset(y) {
-  const wave = Math.sin((y - state.scrollOffset) * 0.008) * 26;
-  const subWave = Math.sin((y - state.scrollOffset) * 0.019 + 1.4) * 10;
+  const amp = state.level === 2 ? 42 : 26;
+  const subAmp = state.level === 2 ? 16 : 10;
+  const wave = Math.sin((y - state.scrollOffset) * (state.level === 2 ? 0.01 : 0.008)) * amp;
+  const subWave = Math.sin((y - state.scrollOffset) * 0.019 + 1.4) * subAmp;
   return wave + subWave;
 }
 
 function getLeftBankX(y) {
-  return BANK_WIDTH + getRiverOffset(y);
+  const extra = state.level === 2 ? 22 : 0;
+  return BANK_WIDTH + extra + getRiverOffset(y);
 }
 
 function getRightBankX(y) {
-  return BASE_WIDTH - BANK_WIDTH + getRiverOffset(y);
+  const extra = state.level === 2 ? 22 : 0;
+  return BASE_WIDTH - BANK_WIDTH - extra + getRiverOffset(y);
 }
 
 function initWorld() {
@@ -232,7 +246,15 @@ function setMode(newMode) {
     hudStatus.textContent = "Paused";
   } else if (newMode === "complete") {
     completeOverlay.classList.remove("hidden");
-    completeSummary.textContent = `You reached ${LEVEL_1_GOAL}m with ${state.hits} hit${state.hits === 1 ? "" : "s"} and ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"} found.`;
+    if (state.level === 1) {
+      completeTitle.textContent = "Level 1 Complete!";
+      completeSummary.textContent = `You reached ${LEVEL_1_GOAL}m with ${state.hits} hit${state.hits === 1 ? "" : "s"} and ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"} found. Ready for Level 2?`;
+      restartButton.textContent = "Start Level 2";
+    } else {
+      completeTitle.textContent = "Level 2 Complete!";
+      completeSummary.textContent = `You reached ${LEVEL_2_GOAL}m, collected all ${LEVEL_2_TARGETS} beacons, had ${state.hits} hit${state.hits === 1 ? "" : "s"}, and found ${state.routesFound} hidden route${state.routesFound === 1 ? "" : "s"}.`;
+      restartButton.textContent = "Play Level 1 Again";
+    }
     hudStatus.textContent = "Complete";
   } else {
     startOverlay.classList.remove("hidden");
@@ -241,11 +263,17 @@ function setMode(newMode) {
   }
 }
 
-function resetGame() {
+function startLevel(levelNum) {
+  state.level = levelNum;
+  state.goalDistance = levelNum === 2 ? LEVEL_2_GOAL : LEVEL_1_GOAL;
+  state.riverSpeed = levelNum === 2 ? 158 : 120;
   state.distance = 0;
   state.hits = 0;
   state.routesFound = 0;
   state.hiddenRoutes = [];
+  state.targets = [];
+  state.targetsCollected = 0;
+  state.targetSpawnTimer = 1.6;
   state.routeSpawnTimer = 3.2;
   state.routeToast = null;
   state.hitCooldown = 0;
@@ -256,11 +284,17 @@ function resetGame() {
   state.boat.vx = 0;
   state.boat.vy = 0;
   state.boat.tilt = 0;
-  hudDistance.textContent = `0m / ${LEVEL_1_GOAL}m`;
+  hudLevel.textContent = String(levelNum);
+  hudDistance.textContent = `0m / ${state.goalDistance}m`;
+  hudTargets.textContent = levelNum === 2 ? `0 / ${LEVEL_2_TARGETS}` : "-";
   hudHits.textContent = "0";
   hudRoutes.textContent = "0";
   initWorld();
   setMode("playing");
+}
+
+function resetGame() {
+  startLevel(state.level === 1 ? 2 : 1);
 }
 
 function handleKeyDown(event) {
@@ -487,6 +521,54 @@ function updateHiddenRoutes(dt, currentSpeed, isPlaying) {
   }
 }
 
+function spawnTargetBeacon(y = -50) {
+  const leftX = getLeftBankX(y) + 54;
+  const rightX = getRightBankX(y) - 54;
+  const span = Math.max(60, rightX - leftX);
+  state.targets.push({
+    x: leftX + Math.random() * span,
+    y,
+    radius: 15,
+    phase: Math.random() * Math.PI * 2,
+  });
+}
+
+function updateTargets(dt, currentSpeed, isPlaying) {
+  if (state.level !== 2) return;
+
+  if (isPlaying && state.targetsCollected + state.targets.length < LEVEL_2_TARGETS + 2) {
+    state.targetSpawnTimer -= dt;
+    if (state.targetSpawnTimer <= 0) {
+      spawnTargetBeacon(-45);
+      state.targetSpawnTimer = 2.6 + Math.random() * 1.4;
+    }
+  }
+
+  for (let i = state.targets.length - 1; i >= 0; i -= 1) {
+    const t = state.targets[i];
+    t.y += currentSpeed * dt;
+
+    if (isPlaying) {
+      const dist = Math.hypot(state.boat.x - t.x, state.boat.y - t.y);
+      if (dist < state.boat.width * 0.55 + t.radius) {
+        state.targets.splice(i, 1);
+        state.targetsCollected = Math.min(LEVEL_2_TARGETS, state.targetsCollected + 1);
+        hudTargets.textContent = `${state.targetsCollected} / ${LEVEL_2_TARGETS}`;
+        state.routeToast = {
+          text: `Beacon Collected! (${state.targetsCollected}/${LEVEL_2_TARGETS})`,
+          life: 1.5,
+          maxLife: 1.5,
+        };
+        continue;
+      }
+    }
+
+    if (t.y > BASE_HEIGHT + 40) {
+      state.targets.splice(i, 1);
+    }
+  }
+}
+
 function update(dt) {
   if (state.mode === "paused") return;
 
@@ -500,6 +582,7 @@ function update(dt) {
   if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
 
   updateHiddenRoutes(dt, currentSpeed, isPlaying);
+  updateTargets(dt, currentSpeed, isPlaying);
 
   if (state.bankBump) {
     state.bankBump.life -= dt;
@@ -519,14 +602,16 @@ function update(dt) {
     state.obstacleSpawnTimer -= dt;
     if (state.obstacleSpawnTimer <= 0) {
       spawnObstacle(-85);
-      state.obstacleSpawnTimer = 1.45 + Math.random() * 1.1;
+      state.obstacleSpawnTimer =
+        state.level === 2 ? 0.95 + Math.random() * 0.75 : 1.45 + Math.random() * 1.1;
     }
 
     state.distance += (currentSpeed * dt) / 10;
-    hudDistance.textContent = `${Math.min(LEVEL_1_GOAL, Math.floor(state.distance))}m / ${LEVEL_1_GOAL}m`;
+    hudDistance.textContent = `${Math.min(state.goalDistance, Math.floor(state.distance))}m / ${state.goalDistance}m`;
 
-    if (state.distance >= LEVEL_1_GOAL) {
-      state.distance = LEVEL_1_GOAL;
+    const targetsDone = state.level === 1 || state.targetsCollected >= LEVEL_2_TARGETS;
+    if (state.distance >= state.goalDistance && targetsDone) {
+      state.distance = state.goalDistance;
       setMode("complete");
       return;
     }
@@ -1235,8 +1320,36 @@ function renderHiddenRoutes() {
   }
 }
 
+function renderTargets() {
+  for (const t of state.targets) {
+    const pulse = 0.75 + 0.25 * Math.sin(state.time * 6 + t.phase);
+    ctx.save();
+    ctx.translate(t.x, t.y);
+
+    // Outer glowing ring
+    ctx.strokeStyle = `rgba(255, 224, 120, ${0.45 * pulse})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, t.radius + 5 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Floating lantern / beacon body
+    ctx.fillStyle = "#f4b961";
+    ctx.beginPath();
+    ctx.arc(0, 0, t.radius * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fff6d6";
+    ctx.beginPath();
+    ctx.arc(-2, -2, t.radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
 function renderFinishLine() {
-  const remainingMeters = LEVEL_1_GOAL - state.distance;
+  const remainingMeters = state.goalDistance - state.distance;
   const finishY = state.boat.y - remainingMeters * 10;
   if (finishY < -40 || finishY > BASE_HEIGHT + 40) return;
 
@@ -1271,6 +1384,7 @@ function render() {
   renderNavigationPath();
   renderFinishLine();
   renderObstacles();
+  renderTargets();
   renderBanks();
   renderHiddenRoutes();
   if (state.bankBump) {
