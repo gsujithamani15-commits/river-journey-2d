@@ -1,4 +1,4 @@
-// River Journey — Phase 18: Win and Lose States
+// River Journey — Phase 19: Restart Functionality
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -19,6 +19,7 @@ const completeOverlay = document.getElementById("complete-overlay");
 const completeTitle = document.getElementById("complete-title");
 const completeSummary = document.getElementById("complete-summary");
 const restartButton = document.getElementById("restart-button");
+const hudRestartBtn = document.getElementById("hud-restart-btn");
 const hudLevel = document.getElementById("hud-level");
 const hudScore = document.getElementById("hud-score");
 const hudTimer = document.getElementById("hud-timer");
@@ -380,6 +381,11 @@ function handleKeyDown(event) {
     return;
   }
 
+  if (key === "r" && state.mode !== "title") {
+    startLevel(state.level);
+    return;
+  }
+
   if (key === "enter" && state.mode === "title") {
     setMode("playing");
     return;
@@ -412,6 +418,7 @@ function handleInput() {
   window.addEventListener("blur", resetInput);
   startButton.addEventListener("click", () => setMode("playing"));
   restartButton.addEventListener("click", resetGame);
+  hudRestartBtn.addEventListener("click", () => startLevel(state.level));
   window.addEventListener("resize", resizeCanvas);
 }
 
