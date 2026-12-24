@@ -1,4 +1,4 @@
-// River Journey — Phase 11: Level 2 Design
+// River Journey — Phase 12: Dynamic Hazards
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -54,6 +54,8 @@ const state = {
   flowers: [],
   obstacles: [],
   obstacleSpawnTimer: 0,
+  hazards: [],
+  hazardSpawnTimer: 2.8,
   targets: [],
   targetsCollected: 0,
   targetSpawnTimer: 1.8,
@@ -271,6 +273,8 @@ function startLevel(levelNum) {
   state.hits = 0;
   state.routesFound = 0;
   state.hiddenRoutes = [];
+  state.hazards = [];
+  state.hazardSpawnTimer = levelNum === 2 ? 1.8 : 3.4;
   state.targets = [];
   state.targetsCollected = 0;
   state.targetSpawnTimer = 1.6;
@@ -569,6 +573,107 @@ function updateTargets(dt, currentSpeed, isPlaying) {
   }
 }
 
+function spawnHazard(y = -70) {
+  const type = Math.random() > 0.45 ? "drifter" : "whirlpool";
+  const leftX = getLeftBankX(y) + 65;
+  const rightX = getRightBankX(y) - 65;
+  const span = Math.max(60, rightX - leftX);
+  const x = leftX + Math.random() * span;
+
+  if (type === "drifter") {
+    state.hazards.push({
+      type,
+      x,
+      y,
+      width: 58,
+      height: 16,
+      vx: (Math.random() > 0.5 ? 1 : -1) * (state.level === 2 ? 95 : 65),
+      angle: 0,
+    });
+  } else {
+    state.hazards.push({
+      type,
+      x,
+      y,
+      radius: 34,
+      pullRadius: 88,
+      angle: 0,
+    });
+  }
+}
+
+function updateHazards(dt, currentSpeed, isPlaying) {
+  if (isPlaying) {
+    state.hazardSpawnTimer -= dt;
+    if (state.hazardSpawnTimer <= 0) {
+      spawnHazard(-70);
+      state.hazardSpawnTimer =
+        state.level === 2 ? 2.4 + Math.random() * 1.4 : 4.2 + Math.random() * 2.0;
+    }
+  }
+
+  const boat = state.boat;
+  for (let i = state.hazards.length - 1; i >= 0; i -= 1) {
+    const h = state.hazards[i];
+    h.y += currentSpeed * dt;
+
+    if (h.type === "drifter") {
+      h.x += h.vx * dt;
+      const minX = getLeftBankX(h.y) + h.width * 0.6;
+      const maxX = getRightBankX(h.y) - h.width * 0.6;
+      if (h.x < minX) {
+        h.x = minX;
+        h.vx = Math.abs(h.vx);
+      } else if (h.x > maxX) {
+        h.x = maxX;
+        h.vx = -Math.abs(h.vx);
+      }
+      h.angle = Math.sin(state.time * 3 + i) * 0.12;
+
+      if (isPlaying) {
+        const dist = Math.hypot(boat.x - h.x, boat.y - h.y);
+        if (dist < boat.width * 0.45 + 22) {
+          const nx = (boat.x - h.x) / (dist || 1);
+          const ny = (boat.y - h.y) / (dist || 1);
+          boat.vx += nx * 160;
+          boat.vy += ny * 110;
+          if (state.hitCooldown <= 0) {
+            state.hits += 1;
+            state.hitCooldown = 0.65;
+            state.shakeTime = 0.2;
+            hudHits.textContent = String(state.hits);
+            state.bankBump = { x: h.x, y: h.y, life: 0.3, maxLife: 0.3 };
+          }
+        }
+      }
+    } else {
+      // Swirling whirlpool: gently pulls boat toward its center
+      h.angle += dt * 4.5;
+      if (isPlaying) {
+        const dx = h.x - boat.x;
+        const dy = h.y - boat.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < h.pullRadius && dist > 1) {
+          const pull = (1 - dist / h.pullRadius) * (state.level === 2 ? 210 : 150);
+          boat.vx += (dx / dist) * pull * dt;
+          boat.vy += (dy / dist) * pull * dt;
+        }
+        if (dist < h.radius * 0.55 && state.hitCooldown <= 0) {
+          state.hits += 1;
+          state.hitCooldown = 0.7;
+          state.shakeTime = 0.22;
+          hudHits.textContent = String(state.hits);
+          state.bankBump = { x: h.x, y: h.y, life: 0.35, maxLife: 0.35 };
+        }
+      }
+    }
+
+    if (h.y > BASE_HEIGHT + 90) {
+      state.hazards.splice(i, 1);
+    }
+  }
+}
+
 function update(dt) {
   if (state.mode === "paused") return;
 
@@ -583,6 +688,7 @@ function update(dt) {
 
   updateHiddenRoutes(dt, currentSpeed, isPlaying);
   updateTargets(dt, currentSpeed, isPlaying);
+  updateHazards(dt, currentSpeed, isPlaying);
 
   if (state.bankBump) {
     state.bankBump.life -= dt;
@@ -1373,6 +1479,50 @@ function renderFinishLine() {
   ctx.restore();
 }
 
+function renderHazards() {
+  for (const h of state.hazards) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.angle);
+
+    if (h.type === "drifter") {
+      const hw = h.width / 2;
+      const hh = h.height / 2;
+      // Moving wake around drifting hazard
+      ctx.strokeStyle = "rgba(255, 196, 150, 0.45)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-hw - 3, -hh - 3, h.width + 6, h.height + 6, hh + 3);
+      ctx.stroke();
+
+      ctx.fillStyle = "#5c3419";
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, h.width, h.height, hh);
+      ctx.fill();
+
+      // Warning stripe bands so players recognize it moves
+      ctx.fillStyle = "rgba(224, 90, 71, 0.8)";
+      ctx.fillRect(-10, -hh + 1, 6, h.height - 2);
+      ctx.fillRect(6, -hh + 1, 6, h.height - 2);
+    } else {
+      // Swirling whirlpool rings
+      for (let r = 3; r >= 1; r -= 1) {
+        ctx.strokeStyle = `rgba(180, 244, 255, ${0.18 + (3 - r) * 0.16})`;
+        ctx.lineWidth = r * 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.radius * (r / 3), r * 1.1, r * 1.1 + Math.PI * 1.35);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(6, 36, 48, 0.72)";
+      ctx.beginPath();
+      ctx.arc(0, 0, h.radius * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   ctx.save();
@@ -1383,6 +1533,7 @@ function render() {
   renderWater();
   renderNavigationPath();
   renderFinishLine();
+  renderHazards();
   renderObstacles();
   renderTargets();
   renderBanks();
